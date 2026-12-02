@@ -31,6 +31,7 @@ AFOS,ARS Focused Opportunity Strategy ETF,broad
 AFSC,abrdn Focused U.S. Small Cap Active ETF,broad
 AGEM,abrdn Emerging Markets Dividend Active ETF,factor_income
 AGGA,EA Astoria Beacon Dynamic Core US Fixed Income ETF,factor_income
+AGII,REX AI Growth & Income ETF,factor_income
 AGIX,KraneShares Public-Private AI & Technology ETF,theme
 AGMI,Themes Silver Miners ETF,commodity
 AGNG,Global X Aging Population ETF,broad
@@ -231,6 +232,7 @@ CEFA,Global X S&P Catholic Values Developed ex-U.S. ETF,factor_income
 CEPI,REX Crypto Equity Premium Income ETF,crypto
 CFA,VictoryShares US 500 Volatility Wtd ETF,broad
 CFO,VictoryShares US 500 Enhanced Volatility Wtd ETF,broad
+CGII,REX Crypto Growth & Income ETF,crypto
 CGPT,VegaShares AI Inference ETF,theme
 CHGX,Stance Sustainable Beta ETF,theme
 CHIP,REX AI Chipmaking ETF,theme
@@ -411,6 +413,7 @@ FIBT,Franklin US Innovation Bitcoin DRIP Index ETF,crypto
 FICS,First Trust International Developed Capital Strength ETF,global
 FID,First Trust S&P International Dividend Aristocrats ETF,factor_income
 FIGG,Leverage Shares 2x Long FIG Daily ETF,leveraged_inverse
+FII,REX FANG & Innovation Growth & Income ETF,factor_income
 FIMU,Fidelity Intermediate Municipal Income ETF,bond
 FINX,Global X FinTech ETF,broad
 FINY,GraniteShares YieldBOOST Financials ETF,broad
@@ -752,6 +755,7 @@ NCIQ,Hashdex Nasdaq CME Crypto Index ETF,crypto
 NCLD,Roundhill Neocloud ETF,theme
 NCPB,Nuveen Core Plus Bond ETF,bond
 NDAA,Ned Davis Research 360 Dynamic Allocation ETF,broad
+NDII,REX Nasdaq-100 Growth & Income ETF,factor_income
 NETG,Leverage Shares 2X Long NET Daily ETF,leveraged_inverse
 NEWZ,StockSnips AI-Powered Sentiment US All Cap ETF,theme
 NFRX,Harrison Street Infrastructure Active ETF,broad
@@ -2008,6 +2012,7 @@ CPNJ,Calamos Nasdaq - 100 Structured Alt Protection ETF -June,broad
 CPNM,Calamos Nasdaq-100 Structured Alt Protection ETF - March,broad
 CPNQ,Calamos Nasdaq-100 Structured Alt Protection ETF December,broad
 CPNS,Calamos Nasdaq-100 Structured Alt Protection ETF  September,broad
+CPQL,Counterpoint Quantitative Large Equity ETF,broad
 CPRA,Calamos Russell 2000 Structured Alt Protection ETF - April,broad
 CPRJ,Calamos Russell 2000 Structured Alt Protection ETF  July,broad
 CPRO,Calamos Russell 2000 Structured Alt Protection ETF - October,broad
@@ -2233,6 +2238,7 @@ DIEM,Franklin Emerging Market Core Dividend Tilt Index ETF,factor_income
 DIG,ProShares Ultra Energy,commodity
 DIHP,Dimensional International High Profitability ETF,global
 DIM,WisdomTree International MidCap Dividend Fund,factor_income
+DINK,Roundhill S&P 500 Defensive Income ETF,factor_income
 DINT,Davis Select International ETF,global
 DIPR,Corgi Space & Satellite Communications ETF,theme
 DIPS,YieldMax Short NVDA Option Income Strategy ETF,factor_income
@@ -2290,6 +2296,7 @@ DRAL,Defiance Daily Target 2X Long DRAM ETF,leveraged_inverse
 DRAM,Roundhill Memory ETF,broad
 DRAY,YieldMax DKNG Option Income Strategy ETF,factor_income
 DRES,GMO Domestic Resilience ETF,broad
+DRFT,The Sector Rotation Long/Short ETF,broad
 DRGN,Themes China Generative Artificial Intelligence ETF,global
 DRIP,Direxion Daily S&P Oil & Gas Exp. & Prod. Bear 2X ETF,commodity
 DRKY,VistaShares Target 15 DRUKMacro Distribution ETF,broad
@@ -2989,10 +2996,12 @@ GRPZ,Invesco S&P SmallCap 600 GARP ETF,broad
 GSC,Goldman Sachs Small Cap Equity ETF,commodity
 GSCZ,Goldman Sachs Securitized Income ETF,commodity
 GSEE,Goldman Sachs MarketBeta Emerging Markets Equity ETF,commodity
+GSEF,GuideStone Funds Equity Index ETF,broad
 GSEP,FT Vest U.S. Equity Moderate Buffer ETF - September,broad
 GSEU,Goldman Sachs ActiveBeta Europe Equity ETF,commodity
 GSEW,Goldman Sachs Equal Weight U.S. Large Cap Equity ETF,commodity
 GSG,iShares GSCI Commodity-Indexed Trust Fund,commodity
+GSGF,GuideStone Funds Growth Equity Index ETF,high_beta
 GSID,Goldman Sachs MarketBeta International Equity ETF,commodity
 GSIE,Goldman Sachs ActiveBeta International Equity ETF,commodity
 GSJY,Goldman Sachs ActiveBeta Japan Equity ETF,commodity
@@ -3004,7 +3013,9 @@ GSSC,GS ActiveBeta U.S. Small Cap Equity ETF,broad
 GSST,Goldman Sachs Ultra Short Bond ETF,bond
 GSUI,Grayscale Sui Staking ETF,broad
 GSUS,Goldman Sachs MarketBeta U.S. Equity ETF,commodity
+GSVF,GuideStone Funds Value Equity Index ETF,factor_income
 GSWO,Goldman Sachs ActiveBeta World Equity ETF,commodity
+GSXF,GuideStone Funds International Equity Index ETF,global
 GSY,Invesco Ultra Short Duration ETF,broad
 GTEK,Goldman Sachs Future Tech Leaders Equity ETF,commodity
 GTIP,Goldman Sachs Access Inflation Protected USD Bond ETF,bond
@@ -3199,7 +3210,6 @@ IBIL,iShares iBonds Oct 2035 Term TIPS ETF,bond
 IBIM,iShares iBonds Oct 2036 Term TIPS ETF,bond
 IBLC,iShares Blockchain and Tech ETF,crypto
 IBLY,FT Vest Equity Target Income Plus 0-3 Month Treasury ETF,bond
-IBMO,iShares iBonds Dec 2026 Term Muni Bond ETF,bond
 IBMP,iShares iBonds Dec 2027 Term Muni Bond ETF,bond
 IBMQ,iShares iBonds Dec 2028 Term Muni Bond ETF,bond
 IBMR,iShares iBonds Dec 2029 Term Muni Bond ETF,bond
@@ -3530,7 +3540,7 @@ JPIB,JPMorgan International Bond Opportunities ETF,bond
 JPIE,JPMorgan Income ETF,factor_income
 JPIN,JPMorgan Diversified Return International Equity ETF,global
 JPLD,JPMorgan Limited Duration Bond ETF,bond
-JPMB,JPMorgan USD Emerging Markets Sovereign Bond ETF,bond
+JPMB,JPMorgan Active USD Emerging Markets Bond ETF,bond
 JPME,JPMorgan Diversified Return U.S. Mid Cap Equity ETF,broad
 JPND,MicroSectors -3x Short Japan ETNs,global
 JPNU,MicroSectors 3x Long Japan ETNs,global
