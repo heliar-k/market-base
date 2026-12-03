@@ -830,6 +830,7 @@ PEPT,REX Peptide ETF,broad
 PEY,Invesco High Yield Equity Dividend Achievers ETF,bond
 PEZ,Invesco Dorsey Wright Consumer Cyclicals Momentum ETF,factor_income
 PFDE,Pathfinder Disciplined US Equity ETF,broad
+PFDM,Pathfinder Disciplined Midcap Equity ETF,broad
 PFF,iShares Preferred and Income Securities ETF,factor_income
 PFI,Invesco Dorsey Wright Financial Momentum ETF,factor_income
 PFM,Invesco Dividend Achievers ETF,factor_income
@@ -1272,6 +1273,7 @@ XMAG,Defiance Large Cap ex-Mag 7 ETF,broad
 XOMX,Direxion Daily XOM Bull 2X ETF,leveraged_inverse
 XOVR,ERShares Private-Public Crossover ETF,broad
 XPEG,Leverage Shares 2X Long XPEV Daily ETF,leveraged_inverse
+XPU,KICK CPU Index ETF,broad
 XQQI,NEOS Boosted Nasdaq-100 High Income ETF,factor_income
 XRPC,Canary XRP ETF,broad
 XRPI,Volatility Shares Trust XRP ETF,broad
@@ -1361,6 +1363,7 @@ ADIV,Guinness Atkinson Asia Pacific Dividend Builder ETF,factor_income
 ADME,Aptus Drawdown Managed Equity ETF,broad
 ADPV,Adaptiv Select ETF,broad
 ADVE,Matthews Asia Dividend Active ETF,factor_income
+AECO,Wedbush Analog Economy ETF,broad
 AEHG,Leverage Shares 2X Long AEHR Daily ETF,leveraged_inverse
 AEMC,Harbor AlphaEdge Mid Cap Core ETF,broad
 AEMG,Harbor AlphaEdge Mid Cap Growth ETF,high_beta
@@ -2012,6 +2015,7 @@ CPNJ,Calamos Nasdaq - 100 Structured Alt Protection ETF -June,broad
 CPNM,Calamos Nasdaq-100 Structured Alt Protection ETF - March,broad
 CPNQ,Calamos Nasdaq-100 Structured Alt Protection ETF December,broad
 CPNS,Calamos Nasdaq-100 Structured Alt Protection ETF  September,broad
+CPQI,Counterpoint Quantitative International Equity ETF,global
 CPQL,Counterpoint Quantitative Large Equity ETF,broad
 CPRA,Calamos Russell 2000 Structured Alt Protection ETF - April,broad
 CPRJ,Calamos Russell 2000 Structured Alt Protection ETF  July,broad
@@ -2144,6 +2148,7 @@ DDFZ,Innovator Equity Dual Directional 15 Buffer ETF - June,broad
 DDLS,WisdomTree Dynamic International SmallCap Equity Fund,global
 DDM,ProShares Ultra Dow30,broad
 DDNQ,Innovator Growth-100 Dual Directional 5 Buffer ETF - Quarterly,high_beta
+DDRX,Themes Memory ETF,broad
 DDSQ,Innovator Equity Dual Directional 5 Buffer ETF - Quarterly,broad
 DDTA,Innovator Equity Dual Directional 10 Buffer ETF - April,broad
 DDTD,Innovator Equity Dual Directional 10 Buffer ETF - December,broad
@@ -2585,6 +2590,7 @@ FBUF,Fidelity Dynamic Buffered Equity ETF,broad
 FBX,Corgi META 2x Daily ETF,leveraged_inverse
 FBY,YieldMax META Option Income Strategy ETF,factor_income
 FCBD,Frontier Asset Core Bond ETF,bond
+FCEX,Tradr 2X Long FCEL Daily ETF,leveraged_inverse
 FCFY,First Trust S&P 500 Diversified Free Cash Flow ETF,broad
 FCG,First Trust Natural Gas ETF,commodity
 FCLD,Fidelity Cloud Computing ETF,theme
@@ -3511,6 +3517,7 @@ JHMU,John Hancock Dynamic Municipal Bond ETF,bond
 JHPI,John Hancock Preferred Income ETF,factor_income
 JHSC,John Hancock Multifactor Small Cap ETF,broad
 JIDE,JPMorgan International Dynamic ETF,global
+JIDG,John Hancock International Dynamic Growth Select ETF,global
 JIG,JPMorgan International Growth ETF,global
 JIII,Janus Henderson Income ETF,factor_income
 JIRE,JPMorgan International Research Enhanced Equity ETF,global
@@ -3837,6 +3844,7 @@ MEGX,Corgi U.S. Mega-Cap Growth 2x Daily ETF,leveraged_inverse
 MEIB,Direxion META Defined Income Boost ETF,factor_income
 MEM,Matthews Emerging Markets Equity Active ETF,global
 MEME,Roundhill Meme Stock ETF,broad
+MEMT,Tradr Triple Threat 2X Long Memory Daily ETF,leveraged_inverse
 MEMX,Matthews Emerging Markets ex China Active ETF,global
 METG,Leverage Shares 2X Long META Daily ETF,leveraged_inverse
 METQ,Tradr 2X Short META Daily ETF,leveraged_inverse
@@ -3895,6 +3903,7 @@ MLPI,NEOS MLP & Energy Infrastructure High Income ETF,commodity
 MLPR,ETRACS Quarterly Pay 1.5X Leveraged Alerian MLP Index ETN,broad
 MLPX,Global X MLP & Energy Infrastructure ETF,commodity
 MLRG,iShares MSCI USA ETF,broad
+MLRX,iShares MSCI USA Select Screened ETF,broad
 MMAR,Pacer Swan SOS Moderate March ETF,broad
 MMAX,iShares Large Cap Max Buffer Mar ETF,broad
 MMAY,Pacer Swan SOS Moderate (May) ETF,broad
@@ -3937,6 +3946,7 @@ MRGR,ProShares Merger ETF,broad
 MRNX,Defiance Daily Target 2X Long MRNA ETF,leveraged_inverse
 MRNY,YieldMax MRNA Option Income Strategy ETF,factor_income
 MRSK,Toews Agility Shares Managed Risk ETF,broad
+MRVQ,Tradr 2X Short MRVL Daily ETF,leveraged_inverse
 MRVX,Corgi MRVL 2x Daily ETF,leveraged_inverse
 MSBT,Common Units of Beneficial Interest of Morgan Stanley Bitcoin Trust,crypto
 MSEP,Pacer Swan SOS Moderate September ETF,broad
@@ -4138,6 +4148,7 @@ OACP,OneAscent Core Plus Bond ETF,bond
 OAEM,OneAscent Emerging Markets ETF,global
 OAIM,OneAscent International Equity ETF,global
 OAIW,OpenAI Lab Ecosystem ETF,theme
+OAKB,Oakmark Bond Fund: ETF Class Shares,bond
 OAKG,Oakmark Global Large Cap ETF,broad
 OAKI,Oakmark International Large Cap ETF,global
 OAKL,Oakmark U.S. Concentrated ETF,broad
@@ -4195,6 +4206,7 @@ OPER,ETF ClearShares Ultra-Short Maturity ETF,broad
 OPEX,Tradr 2X Long OPEN Daily ETF,leveraged_inverse
 OPPE,WisdomTree European Opportunities Fund,currency
 OPPG,WisdomTree GeoAlpha Opportunities Fund,broad
+OPTC,Themes Optical ETF,broad
 OPTO,Tuttle Capital Photonics Income Blast ETF,factor_income
 ORAC,Corgi ORCL 2x Daily ETF,leveraged_inverse
 ORCZ,Tradr 2X Short ORCL Daily ETF,leveraged_inverse
@@ -4525,6 +4537,7 @@ QTPI,North Square RCIM Tax-Advantaged Preferred and Income Securities ETF,factor
 QTUP,Defiance Long Pure Quantum ETF,broad
 QUA,Corgi QBTS 2x Daily ETF,leveraged_inverse
 QUAL,iShares MSCI USA Quality Factor ETF,factor_income
+QUAT,Tradr Triple Threat 2X Long Quantum Daily ETF,leveraged_inverse
 QUBX,Tradr 2X Long QUBT Daily ETF,leveraged_inverse
 QUIZ,Zacks Quality International ETF,factor_income
 QUS,State Street SPDR MSCI USA StrategicFactors ETF,broad
@@ -4931,6 +4944,7 @@ SOXY,YieldMax Target 12 Semiconductor Option Income ETF,factor_income
 SOYB,Teucrium Soybean Fund ETV,broad
 SPAB,State Street SPDR Portfolio Aggregate Bond Index ETF,bond
 SPAL,GraniteShares 2x Long SpaceX Daily ETF,leveraged_inverse
+SPAT,Tradr Triple Threat 2X Long Space Daily ETF,leveraged_inverse
 SPAX,T-REX 2X Long SPCX Daily Target ETF,leveraged_inverse
 SPBO,State Street SPDR Portfolio Corporate Bond Index ETF,bond
 SPBU,AllianzIM Buffer15 Uncapped Allocation ETF,broad
@@ -5471,6 +5485,7 @@ VIOV,Vanguard S&P Small-Cap 600 Value ETF,factor_income
 VIS,Vanguard Industrials ETF,broad
 VIXM,VIX Mid-Term Futures ETF,currency
 VIXY,VIX Short-Term Futures ETF,currency
+VLOX,Tradr 2X Long VLO Daily ETF,leveraged_inverse
 VLU,State Street SPDR S&P 1500 Value Tilt ETF,factor_income
 VLUE,iShares MSCI USA Value Factor ETF,factor_income
 VMAX,Hartford US Value ETF,factor_income
@@ -5753,6 +5768,7 @@ XUDV,Franklin U.S. Dividend Booster Index ETF,factor_income
 XUSP,Innovator Uncapped Accelerated U.S. Equity ETF,broad
 XV,Simplify Target 15 Distribution ETF,broad
 XVAD,FT Vest AMD & Target Income ETF,factor_income
+XVAI,FT Vest ANT & Target Income ETF,factor_income
 XVAP,FT Vest AAPL & Target Income ETF,factor_income
 XVAZ,FT Vest AMZN & Target Income ETF,factor_income
 XVGL,FT Vest GOOG & Target Income ETF,factor_income
