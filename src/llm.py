@@ -34,6 +34,16 @@ _TIMEOUT = 60  # 秒
 _CACHE_TTL_DAYS = 7  # 数据日更，超过 7 天的缓存条目必已失效，写入时顺手清掉
 
 
+def _base_url() -> str:
+    """OpenAI 兼容根地址（兼容 GitHub Actions 未设 variable 注入空串的情形）。"""
+    return (os.environ.get("LLM_BASE_URL") or "").strip().rstrip("/") or "https://api.deepseek.com"
+
+
+def _model() -> str:
+    """默认模型名（空串回退 deepseek-flash）。"""
+    return (os.environ.get("LLM_MODEL") or "").strip() or "deepseek-flash"
+
+
 def _thinking_mode() -> str | None:
     """思考模式档位：'enabled' | 'disabled' | None（None = 不下发该字段）。
 
@@ -41,8 +51,7 @@ def _thinking_mode() -> str | None:
     与 src/chat_proxy.py 的同名判定同口径：`LLM_THINKING=off` 可关掉（两处共用一个开关）。
     注意思考模式下 `temperature` 不生效（官方文档），叙事改写因此少一道确定性保障。
     """
-    base = os.environ.get("LLM_BASE_URL", "").strip() or "https://api.deepseek.com"
-    if "api.deepseek.com" not in base:
+    if "api.deepseek.com" not in _base_url():
         return None
     off = os.environ.get("LLM_THINKING", "").strip().lower() in {"0", "false", "no", "off"}
     return "disabled" if off else "enabled"
@@ -118,8 +127,8 @@ def _cache_path(module: str, payload: dict, prompt_hint: str) -> Path:
         (
             prompt_hint
             + json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
-            + os.environ.get("LLM_MODEL", "deepseek-flash")
-            + os.environ.get("LLM_BASE_URL", "https://api.deepseek.com")
+            + _model()
+            + _base_url()
         ).encode()
     ).hexdigest()[:24]
     return ROOT / "data" / "cache" / "llm" / module / f"{key}.json"
@@ -156,10 +165,10 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
         _mode = _thinking_mode()
         extra = {"thinking": {"type": _mode}} if _mode else {}
         resp = requests.post(
-            f"{os.environ.get('LLM_BASE_URL', 'https://api.deepseek.com')}/chat/completions",
+            f"{_base_url()}/chat/completions",
             headers={"Authorization": f"Bearer {os.environ['LLM_API_KEY']}"},
             json={
-                "model": os.environ.get("LLM_MODEL", "deepseek-flash"),
+                "model": _model(),
                 "messages": [
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {

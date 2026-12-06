@@ -225,3 +225,17 @@ def test_ci_grep_matches_python_marker() -> None:
     import inspect
 
     assert "LLM_FALLBACK" in inspect.getsource(llm._fallback)
+
+
+def test_empty_env_falls_back_to_deepseek_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.llm as llm_mod
+
+    monkeypatch.setenv("LLM_BASE_URL", "")
+    monkeypatch.setenv("LLM_MODEL", "")
+    assert llm_mod._base_url() == "https://api.deepseek.com"
+    assert llm_mod._model() == "deepseek-flash"
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com/")
+    assert llm_mod._base_url() == "https://api.deepseek.com"
