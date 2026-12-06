@@ -158,8 +158,8 @@ CFO 使用 `NetCashProvidedByUsedInOperatingActivities`，AMZN Capex 使用
 | 文件 | 内容 | 口径 |
 |---|---|---|
 | `ornn_index.csv` | Ornn Compute Price Index 逐日现货（宽表：H100/H200/A100/B200/B300/RTX5090/RTXPRO6000），观测日 upsert | neo-cloud 与实际成交的标准化 USD/GPU-hour，业务日发布 |
-| `quotes.csv` | Vast.ai 每日盘口分布 (date, source, gpu, billing_type, reservation_months, min, p50, p90, max, offerings, providers) | 撮合市场挂单价（SPOT），`providers` 为不同 host 数 |
-| `market_weekly.csv` | GetDeploying 周频中位，列同上 | 厂商挂牌页与定价 API 的整理；`billing_type` 原样保留 ON_DEMAND / ON_DEMAND_MINUTE / SPOT / RESERVATION / RESERVATION_12_MONTH / CUSTOM |
+| `quotes.csv` | Vast.ai 每日盘口分布 (date, source, gpu, billing_type, reservation_months, min, p50, p90, max, offerings, providers) | 只统计可租（`rentable=true`）挂单，价格按整机每小时除以卡数折每卡；`providers` 为不同 host 数 |
+| `market_weekly.csv` | GetDeploying 周频中位，列同上 | 厂商挂牌页与定价 API 的整理；`billing_type` 原样保留 ON_DEMAND / ON_DEMAND_MINUTE / SPOT / RESERVATION / RESERVATION_12_MONTH / CUSTOM。源不提供分位数，`p90` 整列为空，`p50` 取源的 `provider_median_price`（每家先取中位再跨厂商取中位） |
 | `forward_curve.csv` | Kalshi 算力合约行权价阶梯 (date, gpu, contract_month, expiry, strike, yes_price, open_interest) | 以 Ornn 指数结算的月度合约；`expiry` 取市场 close_time 的美东日期（月末），隐含远期价由分析层对阶梯积分得出 |
 | `list_prices.csv` | AWS / Azure 挂牌价 (date, provider, sku, gpu, gpu_count, price_hour, per_gpu_hour) | 官方 on-demand 挂牌价，按实例卡数（1 / 2 / 8 卡）折每卡每小时 |
 
@@ -167,9 +167,11 @@ CFO 使用 `NetCashProvidedByUsedInOperatingActivities`，AMZN Capex 使用
 
 - **四个源不能跨源求平均**。Ornn 是成交型现货指数、Vast 是挂单价、GetDeploying 是厂商挂牌价整理、AWS/Azure 是官方挂牌价上限。
 - **Ornn 免费档只回滚动 90 天**，历史靠每日 upsert 累积；`/api/term-curve`、小时粒度、存储指数需要订阅。
-- **Vast.ai 接口单次最多回 64 条**（`limit` 参数无效），按价格升序取最便宜一屏作为「现货地板」样本，`p90` 只代表这一屏。该源没有 H200 在架。
+- **Vast.ai 接口单次最多回 64 条**（`limit` 参数无效），查询时带 `rentable=true`，按价格升序取最便宜一屏作为「现货地板」样本；`p90` 只代表这一屏，样本偏小时 `p90` 与 `max` 接近。
 - **Azure 返回同 SKU 的 Spot / Low Priority / Windows 计量**，`_azure_hourly()` 只取 Linux on-demand 基础档。
 - Kalshi 只保留 `status=active` 的档位；已结算月份不入快照，否则按最近到期取数会落到过去的合约上。
+- Kalshi 的 `yes_price` 取 YES 买卖价中值；盘口空时用最后一笔成交；两者都没有的档位直接丢弃，不写 0。
+- 四个报价文件都按日期整段替换：当天重跑时已消失的键会一并删除（不然会留下前一次运行的阶殇）。
 - Kalshi 合约以 Ornn 指数结算，与 `ornn_index.csv` 同口径，可直接对照。
 
 数据时效：`ornn_index.csv` / `quotes.csv` / `forward_curve.csv` 预算 4 天，`market_weekly.csv` 预算 12 天（周频 + 改写延迟），`list_prices.csv` 预算 10 天。

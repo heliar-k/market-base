@@ -3,6 +3,7 @@
 import pandas as pd
 import pytest
 
+from src.fetchers import compute_fetcher
 from src.fetchers.compute_fetcher import (
     QUOTE_COLUMNS,
     _azure_hourly,
@@ -14,6 +15,7 @@ from src.fetchers.compute_fetcher import (
     _payload,
     _vast_row,
     _vast_stats,
+    _write_snapshot,
 )
 
 BASE_LINUX = {
@@ -87,8 +89,8 @@ def _market(strike: float, status: str = "active", **overrides) -> dict:
         "status": status,
         "close_time": "2027-01-01T04:59:59Z",
         "floor_strike": strike,
-        "no_bid_dollars": "0.60",
-        "no_ask_dollars": "0.70",
+        "yes_bid_dollars": "0.30",
+        "yes_ask_dollars": "0.40",
         "last_price_dollars": "0.35",
         "open_interest_fp": "12.5",
         **overrides,
@@ -108,11 +110,32 @@ def test_kalshi_rows_drop_settled_month_and_price_at_mid():
 
 
 def test_kalshi_rows_fall_back_to_last_price_without_quotes():
-    market = _market(3.0, no_bid_dollars="0.0000", no_ask_dollars="1.0000")
+    # 单边盘（YES 买价 0、卖价 1.0）用最后一笔成交价
+    market = _market(3.0, yes_bid_dollars="0.0000", yes_ask_dollars="1.0000")
     rows = _kalshi_rows(
         [_kalshi_event("KXH100MS-26DEC", [market])], pd.Timestamp("2026-12-06").date(), "H100"
     )
     assert rows[0]["yes_price"] == pytest.approx(0.35)
+
+
+def test_kalshi_rows_skip_strike_without_any_quote():
+    # 盘口空且从未成交：写 0 会让阶梯出现假的最低概率，直接丢该档
+    market = _market(
+        3.0, yes_bid_dollars="0.0000", yes_ask_dollars="1.0000", last_price_dollars="0.0"
+    )
+    rows = _kalshi_rows(
+        [_kalshi_event("KXH100MS-26DEC", [market])], pd.Timestamp("2026-12-06").date(), "H100"
+    )
+    assert rows == []
+
+
+def test_kalshi_rows_use_yes_book_when_no_side_is_empty():
+    # YES 边有真实报价时用买价中值，不退回 last
+    market = _market(2.5, yes_bid_dollars="0.0100", yes_ask_dollars="0.0500")
+    rows = _kalshi_rows(
+        [_kalshi_event("KXH100MS-26DEC", [market])], pd.Timestamp("2026-12-06").date(), "H100"
+    )
+    assert rows[0]["yes_price"] == pytest.approx(0.03)
 
 
 def test_vast_stats_quantiles():
@@ -130,6 +153,7 @@ def test_vast_row_counts_distinct_hosts_not_offers():
         {"dph_total": 4.4, "num_gpus": 2, "host_id": 1},
         {"dph_total": 6.0, "num_gpus": 2, "host_id": 2},
         {"dph_total": None, "num_gpus": 2, "host_id": 3},
+        {"dph_total": 0.5, "num_gpus": 1, "host_id": 4, "rentable": False},
     ]
     row = _vast_row(pd.Timestamp("2026-12-06").date(), "H100", offers)
     assert row is not None
@@ -226,3 +250,44 @@ def test_payload_rejects_error_body_with_http_200():
 
 def test_payload_returns_body_when_key_present():
     assert _payload(_StubResponse({"events": []}), "events", "Kalshi") == {"events": []}
+
+
+def test_write_snapshot_drops_keys_that_vanished_same_day(tmp_path):
+    path = tmp_path / "forward.csv"
+    first = pd.DataFrame(
+        [
+            {"date": "2026-12-06", "gpu": "H100", "expiry": "2026-12-31", "strike": 2.0},
+            {"date": "2026-12-06", "gpu": "H100", "expiry": "2026-12-31", "strike": 2.5},
+            {"date": "2026-12-05", "gpu": "H100", "expiry": "2026-12-31", "strike": 2.0},
+        ]
+    )
+    _write_snapshot(path, first, ["date", "gpu", "expiry", "strike"])
+    second = first.iloc[[0]].copy()
+    _write_snapshot(path, second, ["date", "gpu", "expiry", "strike"])
+
+    out = pd.read_csv(path)
+    today = out[out.date == "2026-12-06"]
+    assert list(today.strike) == [2.0]
+    assert (out.date == "2026-12-05").sum() == 1
+
+
+def test_fetch_ornn_writes_partial_columns_then_raises(tmp_path, monkeypatch):
+    def fake_request(url, **_kwargs):
+        if "RTX%205090" in url:
+            raise RuntimeError("boom")
+        if "daily-index" in url:
+            return _StubResponse({"data": []})
+        return _StubResponse(
+            {"data": [{"timestamp": "2026-12-05T04:00:00.000Z", "index_value": 2.0}]}
+        )
+
+    monkeypatch.setattr(compute_fetcher, "_request", fake_request)
+    monkeypatch.setattr(compute_fetcher, "ORNN_PATH", tmp_path / "ornn_index.csv")
+
+    with pytest.raises(RuntimeError, match="RTX 5090"):
+        compute_fetcher.fetch_ornn(pd.Timestamp("2026-12-06").date())
+
+    written = pd.read_csv(tmp_path / "ornn_index.csv", index_col=0)
+    assert list(written.columns) == list(compute_fetcher.ORNN_GPUS.values())
+    assert written.loc["2026-12-05", "H100"] == pytest.approx(2.0)
+    assert written["RTX5090"].isna().all()

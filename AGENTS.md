@@ -96,7 +96,7 @@ market-base/
 │       ├── screens.py            ← 屏幕组装（三栏布局 + 模式切换）
 │       └── widgets/              ← 可复用组件（kline_chart / diag_sidebar / macro_chart / _plot_common）
 │
-├── tests/                        ← pytest 测试套件（1513 个测试，tmp_path 隔离 + autouse 清缓存）
+├── tests/                        ← pytest 测试套件（1517 个测试，tmp_path 隔离 + autouse 清缓存）
 │
 ├── docs/adr/                     ← 架构决策记录（0001 回看交互、0002 重命名 code→src）
 │
@@ -294,7 +294,7 @@ market-base/
 > 部署链不依赖任何 Worker —— 删完后 `deploy-pages` 实测仍 `completed/success`。
 > 以后要 workers.dev 入口走「Pages 自定义域名」，别再建一个连仓库的代理 Worker。
 
-> **时效断言 ≠ 退出码**：`uv run python -m src.data_freshness`（44 个数据集，预算表在文件内）
+> **时效断言 ≠ 退出码**：`uv run python -m src.data_freshness`（77 个数据集，预算表在文件内）
 > 两个 workflow 收尾都会跑，超预算则记入 FAILED_LIST 标红。加新 fetcher 时在那张表补一行。
 
 **本地手动（先启动 TWS 或 IB Gateway，端口 4001 实盘 / 4002 模拟）**：只有依赖 IBKR 的才需要本地跑：
@@ -387,7 +387,7 @@ uv run python -m src.server                        # 启动 Web，浏览器打�
 # 手动续期：`npx wrangler pages secret put LLM_API_KEY --project-name=market-base`
 
 # 测试
-uv run python -m pytest                            # 全量测试（1513 个）
+uv run python -m pytest                            # 全量测试（1517 个）
 
 # GEX 计算（IBKR 优先，拿不到 Greeks 自动降级 yfinance）
 uv run python src/compute_gex.py                        # AAPL（默认）
@@ -532,7 +532,7 @@ uv run python src/sell_put.py --symbol TSM
 - **格式化（JS）**: 手写 JS（`frontend/public/js/*.js`、`functions/**/*.js`）走 prettier（`.prettierrc.json`：单引号 / 行宽 120 / trailingComma es5），同一个 pre-commit 入口，用 `frontend/node_modules/.bin/prettier`（`frontend/package.json` 的 devDependency）。范围**只有**这两个目录：`.astro` / CSS 不在 prettier 管辖内（astro 插件会整体重排 `is:inline` 脚本与相邻标签，静态排版节奏靠它们维持），`frontend/public/api/` 是 export_pages 产物已在 `.prettierignore` 里；首轮重排提交记在 `.git-blame-ignore-revs`
 - **类型提示**: 所有函数签名带类型注解，用 `|` 替代 `Optional`（Python 3.10+）
 - **import**: 先标准库 → 第三方 → `src.*`（`isort` 自动处理）
-- **测试**: pytest 测试套件（`tests/`，1513 个测试），用 `tmp_path` 隔离 + autouse fixture 清理缓存。运行 `uv run python -m pytest`
+- **测试**: pytest 测试套件（`tests/`，1517 个测试），用 `tmp_path` 隔离 + autouse fixture 清理缓存。运行 `uv run python -m pytest`
 - **分析层约定**: 专题分析模块（`*_analysis.py`）只读 CSV 不写盘，读 CSV 统一走 `src/analysis_utils.py` 的 `read_csv_or_empty`，不各写各的 `_read`
 
 ### 8. 主站 Web UI/UX 设计原则（新面板/重构对齐用）

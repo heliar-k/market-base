@@ -1,6 +1,6 @@
 """GPU 算力价格与算力衍生品数据。
 
-四个产物（全部是公开端点，无需任何密钥）：
+五个产物（全部是公开端点，无需任何密钥）：
 
   data/compute/ornn_index.csv      Ornn Compute Price Index（OCPI）逐日现货
                                    → 宽表 date + 7 个 GPU 列，观测日 upsert
@@ -42,7 +42,7 @@ import requests
 
 from ..clock import ET, et_today
 from ..config import ROOT
-from ._io import upsert_rows, upsert_timeseries
+from ._io import upsert_timeseries
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ ORNN_GPUS = {
 VAST_SEARCH = "https://console.vast.ai/api/v0/bundles/"
 VAST_GPUS = {
     "H100 SXM": "H100",
-    "H200 SXM": "H200",
+    "H200": "H200",
     "A100 SXM4": "A100",
     "B200": "B200",
     "B300": "B300",
@@ -101,7 +101,6 @@ AWS_URL = (
 AWS_SKUS = {
     "p5 4xlarge": ("H100", 1),
     "p5 48xlarge": ("H100", 8),
-    "p5e 48xlarge": ("H200", 8),
     "p5en 48xlarge": ("H200", 8),
     "p4d 24xlarge": ("A100", 8),
     "p4de 24xlarge": ("A100", 8),
@@ -146,7 +145,9 @@ QUOTE_COLUMNS = [
 ]
 
 
-def _request(url: str, *, method: str = "GET", params=None, body=None, tries: int = 3):
+def _request(
+    url: str, *, method: str = "GET", params=None, body=None, tries: int = 3
+) -> requests.Response:
     last: Exception | None = None
     for attempt in range(tries):
         try:
@@ -158,11 +159,12 @@ def _request(url: str, *, method: str = "GET", params=None, body=None, tries: in
             return resp
         except requests.RequestException as exc:
             last = exc
-            time.sleep(3 * (attempt + 1))
+            if attempt < tries - 1:
+                time.sleep(3 * (attempt + 1))
     raise RuntimeError(f"{url} 请求失败（{tries} 次）：{last}")
 
 
-def _payload(resp, key: str, label: str) -> dict:
+def _payload(resp: requests.Response, key: str, label: str) -> dict:
     """校验返回体。
 
     这几个源会用 HTTP 200 回错误体（Kalshi 的 ip_blocked、Vast 的 success=false），
@@ -175,6 +177,19 @@ def _payload(resp, key: str, label: str) -> dict:
     if not isinstance(data, dict) or key not in data:
         raise RuntimeError(f"{label} 返回异常体：{str(data)[:200]}")
     return data
+
+
+def _write_snapshot(path, frame: pd.DataFrame, sort_by: list[str]) -> None:
+    """按日期整段替换。
+
+    upsert_rows 只覆盖同键行，当天重新抓取时已经消失的键（Kalshi 下架的档位、
+    Vast 撤掉的型号）会作为旧行留在文件里，阶梯里就会出现前一次运行的残留。
+    """
+    days = set(frame["date"].unique())
+    if path.exists():
+        old = pd.read_csv(path)
+        frame = pd.concat([old[~old["date"].isin(days)], frame], ignore_index=True)
+    frame.sort_values(sort_by).to_csv(path, index=False)
 
 
 def _check_index(values: pd.Series, label: str) -> None:
@@ -215,15 +230,19 @@ def _ornn_frame(history: dict[str, list[dict]], latest: list[dict]) -> pd.DataFr
 
 
 def fetch_ornn(day: date) -> int:
-    history = {
-        api_name: _payload(
-            _request(f"{ORNN_BASE}/api/gpu/{quote(api_name)}/index-history"),
-            "data",
-            f"Ornn {api_name}",
-        ).get("data")
-        or []
-        for api_name in ORNN_GPUS
-    }
+    history: dict[str, list[dict]] = {}
+    failed: list[str] = []
+    for api_name in ORNN_GPUS:
+        try:
+            payload = _payload(
+                _request(f"{ORNN_BASE}/api/gpu/{quote(api_name)}/index-history"),
+                "data",
+                f"Ornn {api_name}",
+            )
+            history[api_name] = payload.get("data") or []
+        except Exception as exc:
+            logger.error("Ornn %s 拉取失败：%s", api_name, exc)
+            failed.append(api_name)
     latest = (
         _payload(_request(f"{ORNN_BASE}/api/daily-index/all"), "data", "Ornn daily-index").get(
             "data"
@@ -233,6 +252,9 @@ def fetch_ornn(day: date) -> int:
     frame = _ornn_frame(history, latest)
     upsert_timeseries(ORNN_PATH, frame, column_order=list(ORNN_GPUS.values()))
     logger.info("Ornn 指数 → %s：%d 行，%s", ORNN_PATH, len(frame), frame.index[-1].date())
+    # 成功列先写入，再报错：单个型号挂掉不能带走其余六列当天数据
+    if failed:
+        raise RuntimeError("Ornn 型号拉取失败：" + "、".join(failed))
     return len(frame)
 
 
@@ -247,7 +269,12 @@ def _vast_stats(prices: list[float]) -> dict[str, float]:
 
 
 def _vast_row(day: date, gpu: str, offers: list[dict]) -> dict | None:
-    valid = [o for o in offers if o.get("dph_total") and o.get("num_gpus")]
+    # 不可租挂单（rentable=false）价格偏低但不是能买到的容量，不能进分布
+    valid = [
+        o
+        for o in offers
+        if o.get("dph_total") and o.get("num_gpus") and o.get("rentable") is not False
+    ]
     if not valid:
         return None
     prices = [float(o["dph_total"]) / float(o["num_gpus"]) for o in valid]
@@ -277,7 +304,11 @@ def fetch_vast(day: date) -> int:
             _request(
                 VAST_SEARCH,
                 method="POST",
-                body={"gpu_name": {"eq": api_name}, "order": [["dph_total", "asc"]]},
+                body={
+                    "gpu_name": {"eq": api_name},
+                    "rentable": {"eq": True},
+                    "order": [["dph_total", "asc"]],
+                },
             ),
             "offers",
             f"Vast {api_name}",
@@ -290,9 +321,7 @@ def fetch_vast(day: date) -> int:
     if not rows:
         raise ValueError("Vast 未返回任何报价")
     frame = pd.DataFrame(rows)[QUOTE_COLUMNS]
-    upsert_rows(
-        QUOTES_PATH, frame, subset=["date", "source", "gpu", "billing_type"], sort_by=["date"]
-    )
+    _write_snapshot(QUOTES_PATH, frame, ["date", "source", "gpu"])
     logger.info("Vast 报价 → %s：%s", QUOTES_PATH, [f"{r['gpu']}@{r['p50']}" for r in rows])
     return len(rows)
 
@@ -326,15 +355,16 @@ def _kalshi_rows(events: list[dict], day: date, gpu: str) -> list[dict]:
             close_time = market.get("close_time")
             if strike is None or not close_time:
                 continue
-            no_bid = float(market.get("no_bid_dollars") or 0)
-            no_ask = float(market.get("no_ask_dollars") or 0)
-            if no_bid > 0 and no_ask > 0:
-                yes_price = 1 - (no_bid + no_ask) / 2
+            yes_bid = float(market.get("yes_bid_dollars") or 0)
+            yes_ask = float(market.get("yes_ask_dollars") or 0)
+            last = float(market.get("last_price_dollars") or 0)
+            if yes_bid > 0 and yes_ask > yes_bid:
+                yes_price = (yes_bid + yes_ask) / 2
+            elif last > 0:
+                # 盘口空时不拿 0 当价格：last 也为 0 则该档没有可用报价，整行丢弃
+                yes_price = last
             else:
-                last = market.get("last_price_dollars")
-                if last is None:
-                    continue
-                yes_price = float(last)
+                continue
             rows.append(
                 {
                     "date": day.isoformat(),
@@ -365,12 +395,7 @@ def fetch_kalshi(day: date) -> int:
     if not rows:
         raise ValueError("Kalshi 未返回任何在交易的行权价档位")
     frame = pd.DataFrame(rows)
-    upsert_rows(
-        FORWARD_PATH,
-        frame,
-        subset=["date", "gpu", "expiry", "strike"],
-        sort_by=["date", "gpu", "expiry", "strike"],
-    )
+    _write_snapshot(FORWARD_PATH, frame, ["date", "gpu", "expiry", "strike"])
     months = frame.groupby("gpu")["contract_month"].nunique().to_dict()
     logger.info("Kalshi 阶梯 → %s：%d 行，合约月份 %s", FORWARD_PATH, len(frame), months)
     return len(frame)
@@ -453,9 +478,7 @@ def fetch_list_prices(day: date) -> int:
     if not rows:
         raise ValueError("AWS 与 Azure 均未返回价格")
     frame = pd.DataFrame(rows)
-    upsert_rows(
-        LIST_PATH, frame, subset=["date", "provider", "sku"], sort_by=["date", "provider", "sku"]
-    )
+    _write_snapshot(LIST_PATH, frame, ["date", "provider", "sku"])
     logger.info("挂牌价 → %s：%d 行", LIST_PATH, len(frame))
     return len(frame)
 
@@ -491,12 +514,7 @@ def fetch_getdeploying(day: date) -> int:
     frame = _getdeploying_frame(pd.read_csv(StringIO(text)))
     if frame.empty:
         raise ValueError("GetDeploying 数据集里没有目标型号")
-    upsert_rows(
-        WEEKLY_PATH,
-        frame,
-        subset=["date", "source", "gpu", "billing_type", "reservation_months"],
-        sort_by=["date", "gpu", "billing_type", "reservation_months"],
-    )
+    _write_snapshot(WEEKLY_PATH, frame, ["date", "gpu", "billing_type", "reservation_months"])
     logger.info(
         "GetDeploying → %s：%d 行，%s ~ %s",
         WEEKLY_PATH,
