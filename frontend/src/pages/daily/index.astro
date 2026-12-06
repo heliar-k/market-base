@@ -12,8 +12,15 @@ import Section from '../../components/Section.astro';
 <TopicLayout title="今日研判" chart={false}>
   <div class="page-toc" id="page-toc"></div>
 
-  <!-- 第一层：今日头条（三张状态卡 + 情景核验与结构报警双栏） -->
-  <Section id="sec-hero" title="今日头条" sub="结论先看这里：共识、背景、三情景核验与跨资产报警">
+  <!-- 第一层：今日头条（头版导语条 + 三张状态卡 + 情景核验与结构报警双栏） -->
+  <Section id="sec-hero" title="今日头条" sub="先看主线与锚点，再看共识、背景、三情景核验与跨资产报警">
+    <div class="db-sc-card db-summary-card">
+      <div class="db-sc-title">
+        今日主线与锚点
+        <span class="re-badge chip db-sum-head-badge" id="db-summary-gen">加载中</span>
+      </div>
+      <div id="db-summary"><span class="re-loading">加载中…</span></div>
+    </div>
     <div class="db-hero-cards">
       <div class="db-sc-card">
         <div class="db-sc-title">市场共识 <small id="db-sc-market-meta"></small></div>
@@ -284,6 +291,34 @@ async function load() {
     note: '情景为规则匹配结果，经济机制仍需原始数据与事件验证',
   });
 
+  // ── 头版导语条：主线与锚点 + 三类投资者视角（主端点 /api/daily-brief 直出）──
+  try {
+    const box = document.getElementById('db-summary');
+    const genEl = document.getElementById('db-summary-gen');
+    const sum = d.summary;
+    if (genEl) {
+      const map = {
+        llm: ['re-badge on db-sum-head-badge', 'LLM 研判'],
+        'rules-fallback': ['re-badge warn db-sum-head-badge', '规则回落'],
+        rules: ['re-badge chip db-sum-head-badge', '规则研判'],
+      };
+      const [cls, label] = map[d.generator] || map.rules;
+      genEl.className = cls;
+      genEl.textContent = label;
+    }
+    if (sum?.headline) {
+      const viewsHtml = (sum.views || []).length
+        ? `<div class="db-sum-views">${sum.views.map(v => `<div class="db-sum-view">
+            <div class="db-sum-role">${R.esc(v.title)}</div>
+            <div class="db-sum-body">${R.esc(v.body)}</div>
+          </div>`).join('')}</div>`
+        : '';
+      box.innerHTML = `<p class="db-sum-headline">${R.esc(sum.headline)}</p>${viewsHtml}`;
+    } else {
+      box.innerHTML = '<span class="db-hero-na">今日导语暂缺（重新运行 uv run python -m src.export_pages 生成）</span>';
+    }
+  } catch (e) { R.fail(['db-summary'], e); }
+
   // ── 头条区三卡：市场/宏观共识 + 市场背景 kv 行 ──
   try {
     const c = cons;
@@ -425,42 +460,82 @@ async function load() {
       : '<div class="db-al-scen empty">当前无跨资产相关性断裂报警</div>';
   } catch (e) { R.fail(['db-hero-sub'], e); }
 
-  // ── AI 产业周期摘要 ──
+  // ── AI 产业周期摘要（与「同一组事实，三种可能解释」同款紧凑单卡三行排版）──
   try {
     const box = document.getElementById('db-ai-cycle');
     if (!aiCycle) {
       box.innerHTML = '<p class="re-source">AI 产业数据缺失 · 运行 uv run python -m src.export_pages 后重试</p>';
     } else {
-      const sec = R.secCard();
       const layers = aiCycle.layers || [];
-      const stateText = { triggered: '已触发', clear: '未确认', data_insufficient: '数据不足' };
-      // 「未确认」= 还没有触发证据，用中性次墨
-      const stateColor = { triggered: 'var(--down)', clear: 'var(--text-secondary)', data_insufficient: 'var(--text-dim)' };
-      sec.appendChild(R.cards([
-        { label: '当前阶段', value: aiCycle.stage?.label || '证据不足', sub: '参与票达到 2/3 才确认', accent: true, cls: 're-card-wrap' },
-        ...layers.map(layer => ({
-          label: layer.name,
-          value: stateText[layer.status] || '数据不足',
-          vcolor: stateColor[layer.status],
-          sub: `${layer.triggered} 项触发 · ${layer.present}/${layer.total} 有数据`,
-        })),
-      ], 're-cards-2col'));
-      const triggered = layers.flatMap(layer => (layer.signals || []).filter(s => s.present && s.triggered));
-      if (triggered.length) {
-        sec.appendChild(R.kvRows(triggered.map(s => ({
-          label: s.name,
-          value: s.value == null ? '已触发' : R.num(s.value),
-          note: `${s.threshold} · ${s.as_of || ''}`,
-        }))));
-      } else {
-        sec.appendChild(R.secNote('当前没有已触发的产业信号；数据不足的层级不参与阶段确认。'));
-      }
-      const link = document.createElement('a');
-      link.className = 're-badge';
-      link.href = '/ai-cycle/';
-      link.textContent = '查看财报、供应链与阈值依据 →';
-      sec.appendChild(link);
-      box.replaceChildren(sec);
+      const stateMeta = {
+        triggered: ['已触发', 're-badge bear'],
+        clear: ['未确认', 're-badge chip'],
+        data_insufficient: ['数据不足', 're-badge chip'],
+      };
+      const fmtSigChip = (s) => {
+        const hit = Boolean(s.present && s.triggered);
+        let text = s.name;
+        if (hit && s.detail && s.detail !== '暂无公司触发') {
+          text = `⚠ ${s.name} · ${s.detail}`;
+        } else if (hit) {
+          text = `⚠ ${s.name}`;
+        } else if (s.key === 'ndx_drawdown' && s.value != null) {
+          text = `${s.name} ${Number(s.value).toFixed(2)}%`;
+        }
+        return `<span class="db-scen-ev${hit ? ' hit' : ''}">${R.esc(text)}</span>`;
+      };
+      const fmtSigDetail = (s) => {
+        const hit = Boolean(s.present && s.triggered);
+        const val = s.key === 'ndx_drawdown' && s.value != null
+          ? `${Number(s.value).toFixed(2)}%`
+          : (s.detail || (s.value == null ? '数据不足' : R.num(s.value)));
+        const meta = [s.threshold, s.as_of].filter(Boolean).join(' · ');
+        return `<div class="db-ai-sig-row${hit ? ' hit' : ''}">
+          <span class="db-ai-sig-name">${hit ? '⚠ ' : ''}${R.esc(s.name)}</span>
+          <span class="db-ai-sig-detail">${R.esc(val)}</span>
+          <span class="db-ai-sig-thresh">${R.esc(meta)}</span>
+        </div>`;
+      };
+      const rowsHtml = layers.map(layer => {
+        const [stLabel, stCls] = stateMeta[layer.status] || stateMeta.data_insufficient;
+        const sigs = layer.signals || [];
+        // 已触发信号排在胶囊最前面，一眼看到哪一项触发了
+        const ordered = [...sigs].sort((a, b) => Number(Boolean(b.present && b.triggered)) - Number(Boolean(a.present && a.triggered)));
+        const chips = ordered.map(fmtSigChip).join('');
+        const details = `<div class="db-ai-sig-list">${ordered.map(fmtSigDetail).join('')}</div>`;
+        const count = `<span class="db-ai-count">${layer.triggered}/${layer.present} 触发</span>`;
+        if (layer.status === 'triggered') {
+          return `<div class="db-scen-item hit">
+            <div class="db-scen-head">
+              <span class="db-scen-name">${R.esc(layer.name)}</span>
+              <span class="${stCls}">${stLabel}</span>
+              ${count}
+            </div>
+            <div class="db-scen-evs">${chips}</div>
+            ${details}
+          </div>`;
+        }
+        return `<details class="db-scen-item flat">
+          <summary class="db-scen-head">
+            <span class="db-scen-name">${R.esc(layer.name)}</span>
+            <span class="${stCls}">${stLabel}</span>
+            ${count}
+            <span class="db-scen-evs-inline">${chips}</span>
+          </summary>
+          <div class="db-scen-more">${details}</div>
+        </details>`;
+      }).join('');
+      const stageLabel = aiCycle.stage?.label || '证据不足';
+      box.innerHTML = `<div class="db-sc-card db-scen-card">
+        <div class="db-sc-title">
+          <span>当前阶段：${R.esc(stageLabel)}</span>
+          <span class="db-ai-meta">
+            <span>参与票达到 2/3 才确认</span>
+            <a class="db-ai-go" href="/ai-cycle/">财报、供应链与阈值依据 →</a>
+          </span>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>`;
     }
   } catch (e) { R.fail(['db-ai-cycle'], e); }
 
@@ -603,6 +678,6 @@ async function load() {
     };
   });
 }
-load().catch(e => R.fail(['db-sc-market', 'db-sc-macro', 'db-bg-body', 'db-scenarios', 'db-hero-sub', 'db-ai-cycle', 'db-lines', 'db-boards'], e));
+load().catch(e => R.fail(['db-summary', 'db-sc-market', 'db-sc-macro', 'db-bg-body', 'db-scenarios', 'db-hero-sub', 'db-ai-cycle', 'db-lines', 'db-boards'], e));
 </script>
 </TopicLayout>

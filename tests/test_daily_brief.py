@@ -78,9 +78,42 @@ class TestScenarios:
 
 
 class TestEntry:
-    def test_generate_runs_on_real_data(self):
+    def test_generate_runs_on_real_data(self, monkeypatch):
+        # 锁定无 key 时的规则引擎路径，不受本机 .env 的 LLM_API_KEY 影响
+        monkeypatch.delenv("LLM_API_KEY", raising=False)
         out = db.generate_daily_brief()
         assert out["generator"] == "rules"
         assert "groups" in out["indicators"]
         assert len(out["scenarios"]) == 3
         assert all("matched" in s for s in out["scenarios"])
+        assert out["summary"]["headline"]
+        assert [v["title"] for v in out["summary"]["views"]] == [
+            "中长线权益 / 配置",
+            "短期交易 / 节奏",
+            "期权收租 / 对冲",
+        ]
+
+    def test_generate_uses_llm_when_enabled(self, monkeypatch):
+        monkeypatch.setenv("LLM_API_KEY", "sk-test")
+
+        def _fake_llm(rule_sections, facts):
+            return {
+                "sections": [
+                    {"title": s["title"], "body": f"LLM:{s['body']}"} for s in rule_sections
+                ]
+            }
+
+        monkeypatch.setattr(db, "_llm_generate", _fake_llm)
+        out = db.generate_daily_brief()
+        assert out["generator"] == "llm"
+        assert out["summary"]["headline"].startswith("LLM:")
+        assert len(out["summary"]["views"]) == 3
+        assert all(v["body"].startswith("LLM:") for v in out["summary"]["views"])
+
+    def test_generate_marks_rules_fallback_when_llm_fails(self, monkeypatch):
+        monkeypatch.setenv("LLM_API_KEY", "sk-test")
+        monkeypatch.setattr(db, "_llm_generate", lambda *_a, **_k: None)
+        out = db.generate_daily_brief()
+        assert out["generator"] == "rules-fallback"
+        assert out["summary"]["headline"]
+        assert len(out["summary"]["views"]) == 3

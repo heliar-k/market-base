@@ -1253,6 +1253,17 @@ body.dark .pm-topic-card { box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
 }
 
 /* ── daily 页（今日研判，原页面内联 <style> 收编；db- 前缀为本页私有）── */
+/* 头版导语条（主线与锚点 + 三视角短评，置于五张卡上方，紧凑不把卡片挤出首屏） */
+.db-summary-card { border-left: 3px solid var(--color-brand); margin-bottom: 12px; gap: 12px; }
+.db-sum-head-badge { margin-left: auto; }
+.db-sum-headline { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--text); }
+.db-sum-views {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 14px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-light);
+}
+.db-sum-view { border-left: 2px solid var(--color-brand); padding-left: 12px; min-width: 0; }
+.db-sum-role { font-size: 12px; font-weight: 700; color: var(--text); line-height: 1.4; margin-bottom: 4px; }
+.db-sum-body { font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 /* 头条区三卡（B 方案定稿）：卡片只提供结构不提供墨水；三卡对称对 + 平板背景卡铺满 */
 .db-hero-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-bottom: 12px; }
 .db-sc-card {
@@ -1337,10 +1348,29 @@ details.db-scen-item[open] > summary.db-scen-head::after { content: '收起 ▴'
   font-size: 11px; line-height: 16px; color: var(--text-secondary); background: var(--bg);
   border: 1px solid var(--border-light); border-radius: 4px; padding: 0 6px;
 }
+.db-scen-ev.hit {
+  background: var(--color-warn-bg); color: var(--color-warn-text);
+  border-color: color-mix(in srgb, var(--color-warn) 35%, transparent); font-weight: 500;
+}
 .db-scen-evs-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .db-scen-evs-inline .db-scen-ev { color: var(--text-dim); }
+.db-scen-evs-inline .db-scen-ev.hit { color: var(--color-warn-text); }
 .db-scen-refute { font-size: 11.5px; font-style: italic; color: var(--text-dim); line-height: 1.5; margin-top: 5px; }
 .db-scen-more { padding-top: 4px; }
+/* AI 产业周期紧凑卡（复用 .db-scen-card / .db-scen-item 同款单卡三行结构） */
+.db-ai-meta { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-left: auto; font-size: 11px; font-weight: 400; color: var(--text-dim); }
+.db-ai-go { color: var(--accent-ink); text-decoration: none; white-space: nowrap; padding: 6px 2px; margin: -6px 0; font-size: 11.5px; font-weight: 500; }
+.db-ai-go:hover { text-decoration: underline; }
+.db-ai-count { font-size: 11px; line-height: 18px; color: var(--text-dim); font-family: var(--font-mono); white-space: nowrap; }
+.db-ai-sig-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.db-ai-sig-row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  font-size: 12px; line-height: 1.5; color: var(--text-secondary);
+}
+.db-ai-sig-name { color: var(--text); font-weight: 500; }
+.db-ai-sig-row.hit .db-ai-sig-name { color: var(--color-warn-text); }
+.db-ai-sig-detail { color: var(--text-secondary); }
+.db-ai-sig-thresh { margin-left: auto; font-size: 11px; color: var(--text-dim); font-family: var(--font-mono); }
 /* 跨资产报警两行式（标题 + 正文放出 + 专题链） */
 .db-al-scen { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .db-al-scen.empty { color: var(--text-secondary); font-weight: 400; }

@@ -1,12 +1,11 @@
-"""今日研判数据引擎 — 头条区数据源（时效分组 + 三情景规则匹配 + 跨资产报警 + Polymarket 锚点）。
+"""今日研判数据引擎 — 头条区数据源（导语总评 + 时效分组 + 三情景匹配 + 报警 + Polymarket）。
 
 只读本地 CSV（与 *_analysis 同构），产出单一 JSON：
+  summary:    今日主线与锚点总评 + 三类投资者视角短评（LLM 改写优先，规则引擎兜底）
   indicators: 各分组最新观测日（页头多源时效分段用）
   scenarios:  同一组事实的三种可能解释（规则匹配，支持=规则命中数，不是概率）
   alerts:     跨资产结构报警（复用 assets_analysis.overview 的 alerts）
   polymarket: 衰退概率与地缘热点
-
-LLM 预留：_llm_generate() 接好后返回同构 dict，未接入回落规则引擎。
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis_utils import read_csv_or_empty
+from src.llm import generate_narrative, llm_enabled
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,10 +28,34 @@ AS_OF_GROUPS = {
     "流动性": ("RRP", "TGA", "NET_LIQ"),
 }
 
+_DAILY_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的今日头版导语，含 4 段固定标题：
+今日主线 / 中长线权益 / 配置 / 短期交易 / 节奏 / 期权收租 / 对冲。
+写法定位：正式、凝练、克制的机构宏观研报书面语风格。
+下方卡片已列出明细，这里只提炼主线、锚点与条件切换，不逐项罗列指标清单。
+写作硬约束：
+1. 第 1 段「今日主线」：严格 2 句话、65-95 字。第一句点出当日核心交易主线，
+   以及宏观背景与市场盘面之间的同向或张力；第二句给出一条具体的证伪或切换条件。
+2. 后 3 段各严格 1-2 句、50-80 字，聚焦观察锚点与条件变化，不给出买卖指令，
+   每段只挑 1-2 个关键数字：
+   - 「中长线权益 / 配置」：看宏观条件、信用利差或衰退预期、AI 产业阶段（宏观紧缩是
+     压制项、信用未走扩或产业扩张才是支撑项，因果勿写反；AI 周期若 `triggered_signals`
+     非空，须点出具体触发项名称并说明未达 2/3 确认门槛，不要只写「有几项触发」）。
+   - 「短期交易 / 节奏」：看市场共识格局、主导情景与跨资产报警何时解除（提到票数时
+     必须写明「市场共识」，如「市场共识 6 项中 2 偏多 3 偏空」，禁止裸写「投票」）。
+   - 「期权收租 / 对冲」：看 VIX、期限升贴水、SPY 净 GEX 与 MOVE 债波对卖权与
+     保护性价比的影响。
+3. 使用规范书面财经用语，禁止口语化表达（如「掂量」「亮着」「压着」「收着」「往上抬」
+   等），禁止「快变量/慢变量」「属弱共振」「不是…而是…」「并非…」「激进/稳健/保守」
+   等套话；严禁编造输入事实之外的任何数字。"""
 
-def _llm_generate() -> dict | None:
-    """LLM 生成接入点（各专题分析同款）。未接入返回 None → 回落规则引擎。"""
-    return None
+
+def _llm_generate(rule_sections: list[dict], facts: dict) -> dict | None:
+    """LLM 生成入口（与 rates_analysis 同款，未启用或失败返回 None 回落规则引擎）。"""
+    if not llm_enabled():
+        return None
+    payload = {"sections": rule_sections, "facts": facts}
+    return generate_narrative("daily_brief", payload, _DAILY_PROMPT_HINT)
 
 
 # ── 数据层（只读）───────────────────────────────────────────────────────────
@@ -207,18 +231,268 @@ def _polymarket() -> dict | None:
     return out
 
 
+# ── 头版导语（主线与锚点 + 三视角短评）────────────────────────────────────
+
+
+def _consensus_facts() -> dict | None:
+    """读取市场/宏观共识稳定事实（剔除 generated_at，避免穿透 LLM 内容寻址缓存）。"""
+    try:
+        from src.consensus import compute
+
+        c = compute()
+    except Exception:
+        return None
+    out: dict = {"ref_date": c.get("ref_date")}
+    for axis in ("market", "macro"):
+        grp = c.get(axis) or {}
+        members = []
+        for m in grp.get("members") or []:
+            subs = [
+                {"name": s.get("name"), "value": round(float(s["value"]), 2)}
+                for s in (m.get("subs") or [])
+                if s.get("value") is not None
+            ]
+            members.append(
+                {
+                    "name": m.get("name"),
+                    "present": bool(m.get("present")),
+                    "vote": m.get("vote"),
+                    "subs": subs,
+                }
+            )
+        out[axis] = {
+            "state": grp.get("state"),
+            "n_on": grp.get("n_on"),
+            "n_off": grp.get("n_off"),
+            "n_present": grp.get("n_present"),
+            "n_members": grp.get("n_members"),
+            "members": members,
+        }
+    return out
+
+
+def _ai_cycle_facts() -> dict | None:
+    """读取 AI 产业周期阶段、三层计数及具体已触发信号名。"""
+    try:
+        from src.ai_cycle_analysis import generate_ai_cycle_overview
+
+        a = generate_ai_cycle_overview(ROOT)
+    except Exception:
+        return None
+    layers = []
+    triggered_names: list[str] = []
+    for layer in a.get("layers") or []:
+        hits = [
+            str(s.get("name"))
+            for s in (layer.get("signals") or [])
+            if s.get("present") and s.get("triggered") and s.get("name")
+        ]
+        triggered_names.extend(hits)
+        layers.append(
+            {
+                "name": layer.get("name"),
+                "status": layer.get("status"),
+                "triggered": layer.get("triggered"),
+                "present": layer.get("present"),
+                "triggered_signals": hits,
+            }
+        )
+    return {
+        "stage": (a.get("stage") or {}).get("label"),
+        "triggered_signals": triggered_names,
+        "layers": layers,
+    }
+
+
+def _move_latest() -> float | None:
+    """读取最新 MOVE 债波指数读数。"""
+    df = read_csv_or_empty(ROOT / "data/barchart/volatility_snapshot.csv")
+    if df.empty or "MOVE" not in df.columns:
+        return None
+    s = df["MOVE"].dropna()
+    return round(float(s.iloc[-1]), 2) if not s.empty else None
+
+
+def _member_sub_value(grp: dict | None, sub_prefix: str) -> float | None:
+    for m in (grp or {}).get("members") or []:
+        for s in m.get("subs") or []:
+            if str(s.get("name") or "").startswith(sub_prefix) and s.get("value") is not None:
+                return float(s["value"])
+    return None
+
+
+def _build_summary_inputs(
+    series: dict[str, pd.Series],
+    scenarios: list[dict],
+    alerts: list[dict],
+    polymarket: dict | None,
+    cons: dict | None,
+    ai_cycle: dict | None,
+    move: float | None,
+) -> tuple[list[dict], dict]:
+    """规则引擎生成 4 段底稿 + 精炼事实集（供无 key 兜底与 LLM 受控改写共用）。"""
+    mkt = (cons or {}).get("market") or {}
+    mac = (cons or {}).get("macro") or {}
+    mkt_state = mkt.get("state") or "数据不足"
+    mac_state = mac.get("state") or "数据不足"
+
+    matched = [s for s in scenarios if s.get("matched")]
+    warn_alerts = [a for a in alerts if a.get("topics")]
+
+    vix = _member_sub_value(mkt, "VIX 水平")
+    if vix is None and "VIX" in series and not series["VIX"].empty:
+        vix = float(series["VIX"].iloc[-1])
+    vix = round(vix, 2) if vix is not None else None
+    hy = (
+        round(float(series["HY_OAS"].iloc[-1]), 0)
+        if "HY_OAS" in series and not series["HY_OAS"].empty
+        else None
+    )
+    y10 = (
+        round(float(series["Y10"].iloc[-1]), 2)
+        if "Y10" in series and not series["Y10"].empty
+        else None
+    )
+    slope = _member_sub_value(mkt, "VIX 期限斜率")
+    gex = _member_sub_value(mkt, "SPY net_gex")
+    rec_prob = (
+        round(float(polymarket["recession"]["prob"]) * 100, 1)
+        if polymarket and (polymarket.get("recession") or {}).get("prob") is not None
+        else None
+    )
+
+    # 第 1 段：今日主线与锚点（精炼 2 句，70-95 字）
+    head_parts: list[str] = []
+    if cons:
+        head_parts.append(f"宏观处于「{mac_state}」，盘面共识停在「{mkt_state}」，")
+    if matched:
+        titles = "、".join(s["title"] for s in matched)
+        head_parts.append(f"市场围绕「{titles}」定价")
+        refute = matched[0].get("refute", "")
+    else:
+        head_parts.append("近 5 观测暂无主导情景")
+        refute = "股市与信用利差、VIX 形成同向共振后再确认主线切换。"
+    if warn_alerts:
+        head_parts[-1] += f"，并伴随 {len(warn_alerts)} 项跨资产相关性报警。"
+    else:
+        head_parts[-1] += "，跨资产相关性保持常态。"
+    head_parts.append(f"若{refute.removeprefix('若')}")
+    headline = "".join(head_parts)
+
+    # 第 2 段：中长线权益 / 配置（50-80 字）
+    long_bits: list[str] = [f"宏观维持「{mac_state}」"]
+    if hy is not None:
+        long_bits.append(f"HY OAS {hy:.0f}bp")
+    if rec_prob is not None:
+        long_bits.append(f"衰退定价 {rec_prob:g}%")
+    if ai_cycle and ai_cycle.get("stage"):
+        trig = ai_cycle.get("triggered_signals") or []
+        if trig:
+            hits = "、".join(trig[:2])
+            long_bits.append(f"AI 处「{ai_cycle['stage']}」（已触发{hits}，未达确认门槛）")
+        else:
+            long_bits.append(f"AI 处「{ai_cycle['stage']}」")
+    long_body = "，".join(long_bits) + "；底仓盯紧缩是否缓和与信用利差是否走扩。"
+
+    # 第 3 段：短期交易 / 节奏（50-80 字）
+    short_bits: list[str] = []
+    if cons:
+        n_all = mkt.get("n_present", 0)
+        n_on, n_off = mkt.get("n_on", 0), mkt.get("n_off", 0)
+        short_bits.append(f"市场共识「{mkt_state}」（{n_all} 项中 {n_on} 偏多、{n_off} 偏空）")
+    if matched:
+        short_bits.append(f"主导情景落「{matched[0]['title']}」")
+    if warn_alerts:
+        short_bits.append(f"{len(warn_alerts)} 项相关性报警未解")
+    short_body = "，".join(short_bits) + "；趋势与报警共振解除前控制追单频率。"
+
+    # 第 4 段：期权收租 / 对冲（45-70 字）
+    opt_bits: list[str] = []
+    if vix is not None:
+        opt_bits.append(f"VIX {vix:.2f}")
+    if slope is not None:
+        opt_bits.append("期限升水" if slope <= 0 else "期限倒挂")
+    if gex is not None:
+        opt_bits.append("负 Gamma" if gex < 0 else "正 Gamma")
+    if move is not None:
+        opt_bits.append(f"MOVE {move:.2f}")
+    opt_prefix = "、".join(opt_bits) if opt_bits else "波动率结构待更新"
+    opt_body = opt_prefix + "；升水尚在可挑位收租，负 Gamma 叠加债波走高时宜抬高保护权重。"
+
+    sections = [
+        {"title": "今日主线", "body": headline},
+        {"title": "中长线权益 / 配置", "body": long_body},
+        {"title": "短期交易 / 节奏", "body": short_body},
+        {"title": "期权收租 / 对冲", "body": opt_body},
+    ]
+
+    # 精炼稳定事实集（不含实时时间戳与 24h 成交额，保证 LLM 缓存稳定命中）
+    facts = {
+        "latest": {
+            "VIX": vix,
+            "HY_OAS_bp": hy,
+            "Y10_pct": y10,
+            "MOVE": move,
+            "recession_prob_pct": rec_prob,
+        },
+        "consensus": cons,
+        "ai_cycle": ai_cycle,
+        "scenarios": [
+            {
+                "title": s["title"],
+                "matched": s["matched"],
+                "evidence": s["evidence"],
+                "refute": s["refute"],
+            }
+            for s in scenarios
+        ],
+        "alerts": [
+            {"title": a.get("title"), "text": a.get("text"), "warn": bool(a.get("topics"))}
+            for a in alerts
+        ],
+    }
+    return sections, facts
+
+
+def _sections_to_summary(sections: list[dict]) -> dict:
+    return {
+        "headline": sections[0]["body"],
+        "views": [{"title": s["title"], "body": s["body"]} for s in sections[1:]],
+    }
+
+
 # ── 统一入口 ────────────────────────────────────────────────────────────────
 
 
 def generate_daily_brief() -> dict:
-    out = _llm_generate()
-    if out is not None:
-        return out
     series = _series()
+    indicators = _indicators(series)
+    scenarios = _scenarios(series)
+    alerts = _alerts()
+    polymarket = _polymarket()
+    cons = _consensus_facts()
+    ai_cycle = _ai_cycle_facts()
+    move = _move_latest()
+
+    rule_sections, facts = _build_summary_inputs(
+        series, scenarios, alerts, polymarket, cons, ai_cycle, move
+    )
+    llm_out = _llm_generate(rule_sections, facts)
+    if llm_out is not None:
+        generator = "llm"
+        summary = _sections_to_summary(llm_out["sections"])
+    elif llm_enabled():
+        generator = "rules-fallback"
+        summary = _sections_to_summary(rule_sections)
+    else:
+        generator = "rules"
+        summary = _sections_to_summary(rule_sections)
+
     return {
-        "generator": "rules",
-        "indicators": _indicators(series),
-        "scenarios": _scenarios(series),
-        "alerts": _alerts(),
-        "polymarket": _polymarket(),
+        "generator": generator,
+        "indicators": indicators,
+        "scenarios": scenarios,
+        "alerts": alerts,
+        "polymarket": polymarket,
+        "summary": summary,
     }
