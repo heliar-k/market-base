@@ -39,8 +39,9 @@ _DAILY_PROMPT_HINT = """\
      以及宏观背景与市场盘面之间的同向或张力；第二句写明该情景失效需要看到哪一项读数反向，
      沿用输入给出的读数与方向，不另造指标组合。
    - 全部未命中：只写 1 句、45-70 字，点出宏观与盘面的张力即可，不补写证伪或切换条件。
-   跨资产报警只在「短期交易 / 节奏」段展开；若第 1 段提及，必须点名报警标题与传导方向
-   （如「债波压制股市」报警，利率波动向权益传染），禁止只写「存在 N 项报警」。
+   跨资产报警在整张卡里只点名一次：有主导情景时写入「短期交易 / 节奏」段，
+   无主导情景时写入第 1 段，另一段不得复述。提及必须点名报警标题与传导方向
+   （如「债波压制股市」报警，利率波动向权益传染），任何段落都禁止只写「存在 N 项报警」。
 2. 后 3 段各严格 1-2 句、50-80 字，聚焦观察锚点与条件变化，不给出买卖指令，
    每段只挑 1-2 个关键数字：
    - 「中长线权益 / 配置」：看宏观条件、信用利差或衰退预期、AI 产业阶段（宏观紧缩是
@@ -459,10 +460,16 @@ def _build_summary_inputs(
         short_bits.append(f"市场共识「{mkt_state}」（{n_all} 项中 {n_on} 偏多、{n_off} 偏空）")
     if matched:
         short_bits.append(f"主导情景落「{matched[0]['title']}」")
-    if warn_alerts:
+    # 报警一条卡内只点名一次：无主导情景时已在第 1 段点名，这里不再复述
+    if warn_alerts and matched:
         names = "、".join(f"「{_alert_label(a)}」" for a in warn_alerts)
         short_bits.append(f"{names}报警未解")
-    short_body = "，".join(short_bits) + "；趋势与报警共振解除前控制追单频率。"
+        tail = "；趋势与报警共振解除前控制追单频率。"
+    elif warn_alerts:
+        tail = "；上述报警解除前控制追单频率。"
+    else:
+        tail = "；趋势与情景确认前控制追单频率。"
+    short_body = ("，".join(short_bits) + tail) if short_bits else tail.lstrip("；")
 
     # 第 4 段：期权收租 / 对冲（45-70 字）
     opt_bits: list[str] = []

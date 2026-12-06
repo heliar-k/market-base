@@ -250,7 +250,25 @@ class TestHeadline:
         assert "（当前 HY OAS 348bp、VIX 22）" in head
         assert "报警" not in head
 
-    def test_short_section_names_alert(self):
+    def test_short_section_does_not_repeat_alert_when_no_match(self):
         alerts = [{"title": "债波压制股市 — 利率波动向权益传染", "topics": ["vol"]}]
         secs, _ = db._build_summary_inputs(self._series(), [], alerts, None, self._CONS, None, 90.0)
+        # 报警已在第 1 段点名，短期段只回指，不复述名称
+        assert "债波压制股市" in secs[0]["body"]
+        assert "债波压制股市" not in secs[2]["body"]
+        assert "上述报警解除前" in secs[2]["body"]
+
+    def test_short_section_names_alert_when_scenario_matched(self):
+        alerts = [{"title": "债波压制股市 — 利率波动向权益传染", "topics": ["vol"]}]
+        scen = {
+            "key": "risk-off",
+            "title": "风险压力扩散",
+            "matched": True,
+            "evidence": ["x"],
+            "refute": "若信用保持稳定、波动率回落，调整可能仍是局部估值或仓位变化。",
+        }
+        secs, _ = db._build_summary_inputs(
+            self._series(), [scen], alerts, None, self._CONS, None, 90.0
+        )
+        assert "债波压制股市" not in secs[0]["body"]
         assert "「债波压制股市」报警未解" in secs[2]["body"]
