@@ -196,3 +196,61 @@ class TestEntry:
         assert f1["latest"]["VIX"] == 22
         assert f1["latest"]["MOVE"] == 90
         assert "subs" not in f1["consensus"]["market"]["members"][0]
+
+
+class TestHeadline:
+    """第 1 段：无主导情景只写 1 句、报警点名、情景命中的证伪条件带读数。"""
+
+    _CONS = {
+        "market": {
+            "state": "分歧",
+            "n_on": 2,
+            "n_off": 3,
+            "n_present": 6,
+            "n_members": 6,
+            "members": [],
+        },
+        "macro": {
+            "state": "确认紧缩",
+            "n_on": 0,
+            "n_off": 3,
+            "n_present": 6,
+            "n_members": 6,
+            "members": [],
+        },
+    }
+
+    def _series(self) -> dict[str, pd.Series]:
+        return {
+            "HY_OAS": _mk_series([360.0, 350.0, 348.0]),
+            "Y10": _mk_series([5.0, 5.05, 5.08]),
+            "VIX": _mk_series([28.0, 25.0, 22.0]),
+            "WTI": _mk_series([60.0, 61.0, 62.0]),
+        }
+
+    def test_no_match_drops_refute_and_names_alert(self):
+        alerts = [{"title": "债波压制股市 — 利率波动向权益传染", "topics": ["vol"]}]
+        secs, _ = db._build_summary_inputs(self._series(), [], alerts, None, self._CONS, None, 90.0)
+        head = secs[0]["body"]
+        assert "「债波压制股市」报警（利率波动向权益传染）" in head
+        assert "若" not in head
+        assert "1 项" not in head
+
+    def test_matched_scenario_appends_reading_refs(self):
+        scen = {
+            "key": "risk-off",
+            "title": "风险压力扩散",
+            "matched": True,
+            "evidence": ["x"],
+            "refute": "若信用保持稳定、波动率回落，调整可能仍是局部估值或仓位变化。",
+        }
+        secs, _ = db._build_summary_inputs(self._series(), [scen], [], None, self._CONS, None, 90.0)
+        head = secs[0]["body"]
+        assert "市场围绕「风险压力扩散」定价" in head
+        assert "（当前 HY OAS 348bp、VIX 22）" in head
+        assert "报警" not in head
+
+    def test_short_section_names_alert(self):
+        alerts = [{"title": "债波压制股市 — 利率波动向权益传染", "topics": ["vol"]}]
+        secs, _ = db._build_summary_inputs(self._series(), [], alerts, None, self._CONS, None, 90.0)
+        assert "「债波压制股市」报警未解" in secs[2]["body"]

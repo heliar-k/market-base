@@ -34,8 +34,13 @@ _DAILY_PROMPT_HINT = """\
 写法定位：正式、凝练、克制的机构宏观研报书面语风格。
 下方卡片已列出明细，这里只提炼主线、锚点与条件切换，不逐项罗列指标清单。
 写作硬约束：
-1. 第 1 段「今日主线」：严格 2 句话、65-95 字。第一句点出当日核心交易主线，
-   以及宏观背景与市场盘面之间的同向或张力；第二句给出一条具体的证伪或切换条件。
+1. 第 1 段「今日主线」分两种情形：
+   - `facts.scenarios` 中有 matched=true：严格 2 句、65-95 字。第一句点出当日核心交易主线，
+     以及宏观背景与市场盘面之间的同向或张力；第二句写明该情景失效需要看到哪一项读数反向，
+     沿用输入给出的读数与方向，不另造指标组合。
+   - 全部未命中：只写 1 句、45-70 字，点出宏观与盘面的张力即可，不补写证伪或切换条件。
+   跨资产报警只在「短期交易 / 节奏」段展开；若第 1 段提及，必须点名报警标题与传导方向
+   （如「债波压制股市」报警，利率波动向权益传染），禁止只写「存在 N 项报警」。
 2. 后 3 段各严格 1-2 句、50-80 字，聚焦观察锚点与条件变化，不给出买卖指令，
    每段只挑 1-2 个关键数字：
    - 「中长线权益 / 配置」：看宏观条件、信用利差或衰退预期、AI 产业阶段（宏观紧缩是
@@ -321,6 +326,52 @@ def _member_sub_value(grp: dict | None, sub_prefix: str) -> float | None:
     return None
 
 
+def _alert_label(a: dict) -> str:
+    """报警短名（标题「—」之前的类别名，如「债波压制股市」）。"""
+    return str(a.get("title") or "").split(" — ")[0]
+
+
+def _alert_clause(alerts: list[dict]) -> str:
+    """报警写进正文的短语：单项点名标题与传导方向，多项点名标题并报项数。"""
+    if len(alerts) == 1:
+        parts = str(alerts[0].get("title") or "").split(" — ")
+        head = f"「{parts[0]}」报警"
+        note = parts[1].strip("。 ") if len(parts) > 1 else ""
+        return f"{head}（{note}）" if note else head
+    labels = "、".join(f"「{_alert_label(a)}」" for a in alerts)
+    return f"{labels}{len(alerts)} 项报警"
+
+
+# 情景失效条件参照的读数：情景键 → (读数名, 取数字段, 单位)
+_REFUTE_REFS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "risk-on": (("HY OAS", "hy", "bp"), ("VIX", "vix", "")),
+    "risk-off": (("HY OAS", "hy", "bp"), ("VIX", "vix", "")),
+    "energy-cost": (("WTI", "wti", ""), ("10Y", "y10", "%")),
+}
+
+
+def _refute_sentence(
+    scen: dict,
+    *,
+    hy: int | None,
+    vix: int | None,
+    y10: float | None,
+    wti: float | None,
+) -> str:
+    """情景失效条件，附当日参照读数（读者据此判断条件是否已经触发）。"""
+    vals = {"hy": hy, "vix": vix, "y10": y10, "wti": wti}
+    refs = [
+        (name, vals[key], unit)
+        for name, key, unit in _REFUTE_REFS.get(str(scen.get("key") or ""), ())
+        if vals.get(key) is not None
+    ]
+    body = str(scen.get("refute") or "").rstrip("。")
+    if not refs:
+        return f"{body}。"
+    cur = "、".join(f"{name} {val:g}{unit}" for name, val, unit in refs)
+    return f"{body}（当前 {cur}）。"
+
+
 def _build_summary_inputs(
     series: dict[str, pd.Series],
     scenarios: list[dict],
@@ -357,28 +408,32 @@ def _build_summary_inputs(
     )
     slope = _member_sub_value(mkt, "VIX 期限斜率")
     gex = _member_sub_value(mkt, "SPY net_gex")
+    wti = (
+        round(float(series["WTI"].iloc[-1]), 2)
+        if "WTI" in series and not series["WTI"].empty
+        else None
+    )
     rec_prob = (
         round(float(polymarket["recession"]["prob"]) * 100)
         if polymarket and (polymarket.get("recession") or {}).get("prob") is not None
         else None
     )
 
-    # 第 1 段：今日主线与锚点（精炼 2 句，70-95 字）
+    # 第 1 段：今日主线与锚点（情景命中 2 句，无主导情景 1 句）
     head_parts: list[str] = []
     if cons:
         head_parts.append(f"宏观处于「{mac_state}」，盘面共识停在「{mkt_state}」，")
     if matched:
+        # 有主导情景时报警归短期交易段，头版只留主线与失效条件，避免两句里堆三件事
         titles = "、".join(s["title"] for s in matched)
-        head_parts.append(f"市场围绕「{titles}」定价")
-        refute = matched[0].get("refute", "")
+        head_parts.append(f"市场围绕「{titles}」定价。")
+        head_parts.append(_refute_sentence(matched[0], hy=hy, vix=vix, y10=y10, wti=wti))
     else:
         head_parts.append("近 5 观测暂无主导情景")
-        refute = "股市与信用利差、VIX 形成同向共振后再确认主线切换。"
-    if warn_alerts:
-        head_parts[-1] += f"，并伴随 {len(warn_alerts)} 项跨资产相关性报警。"
-    else:
-        head_parts[-1] += "，跨资产相关性保持常态。"
-    head_parts.append(f"若{refute.removeprefix('若')}")
+        if warn_alerts:
+            head_parts[-1] += f"，并伴随{_alert_clause(warn_alerts)}。"
+        else:
+            head_parts[-1] += "，跨资产相关性保持常态。"
     headline = "".join(head_parts)
 
     # 第 2 段：中长线权益 / 配置（50-80 字）
@@ -405,7 +460,8 @@ def _build_summary_inputs(
     if matched:
         short_bits.append(f"主导情景落「{matched[0]['title']}」")
     if warn_alerts:
-        short_bits.append(f"{len(warn_alerts)} 项相关性报警未解")
+        names = "、".join(f"「{_alert_label(a)}」" for a in warn_alerts)
+        short_bits.append(f"{names}报警未解")
     short_body = "，".join(short_bits) + "；趋势与报警共振解除前控制追单频率。"
 
     # 第 4 段：期权收租 / 对冲（45-70 字）
