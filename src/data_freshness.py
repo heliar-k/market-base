@@ -239,6 +239,13 @@ CHECKS: list[Check] = [
     _c("data/coinglass", D, "Coinglass 聚合快照", kind="json_dir"),
     _c("data/polymarket", D, "Polymarket 预测市场快照", kind="json_dir"),
     _c("data/cme_futures", 8, "CME BTC 期货仓位快照", kind="json_dir"),
+    # GPU 算力价格：Ornn 指数按业务日发布，周末自然缺两日；报价与 Kalshi 阶梯每日累积
+    _c("data/compute/ornn_index.csv", 4, "Ornn 算力指数"),
+    _c("data/compute/quotes.csv", 4, "Vast 算力盘口快照"),
+    # 周频：最坏情况跨周末 7 天 + 源改写延迟，预算 12 天仍能抓住连续两周停更
+    _c("data/compute/market_weekly.csv", 12, "GetDeploying 周频算力中位"),
+    _c("data/compute/forward_curve.csv", 4, "Kalshi 算力远期阶梯"),
+    _c("data/compute/list_prices.csv", 10, "AWS/Azure GPU 挂牌价"),
 ]
 
 

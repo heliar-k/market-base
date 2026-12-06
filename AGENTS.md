@@ -84,6 +84,7 @@ market-base/
 │   │   ├── crypto_basis_fetcher.py ← CME BTC 基差日序列（Yahoo BTC=F）
 │   │   ├── crypto_derivatives_fetcher.py ← 加密衍生品快照（OKX + Deribit + CME）
 │   │   ├── etf_flows_fetcher.py  ← BTC 现货 ETF 资金流（Farside 直连 HTML 表）
+│   │   ├── compute_fetcher.py    ← GPU 算力价格（Ornn 指数 / Vast 盘口 / Kalshi 远期 / AWS+Azure 挂牌价 / GetDeploying 周频）
 │   │   ├── financials_fetcher.py ← 财报三张表（yfinance 季度+年度）
 │   │   ├── news_fetcher.py       ← Yahoo Finance 个股新闻（curl_cffi 直连 NCP）
 │   │   ├── rate_expectations_fetcher.py ← FOMC 概率（ZQ 期货隐含）
@@ -95,7 +96,7 @@ market-base/
 │       ├── screens.py            ← 屏幕组装（三栏布局 + 模式切换）
 │       └── widgets/              ← 可复用组件（kline_chart / diag_sidebar / macro_chart / _plot_common）
 │
-├── tests/                        ← pytest 测试套件（969 个测试，tmp_path 隔离 + autouse 清缓存）
+├── tests/                        ← pytest 测试套件（1513 个测试，tmp_path 隔离 + autouse 清缓存）
 │
 ├── docs/adr/                     ← 架构决策记录（0001 回看交互、0002 重命名 code→src）
 │
@@ -131,6 +132,7 @@ market-base/
 │   ├── fetch_coinglass                  ← Coinglass 全市场聚合快照（Browser Run 渲染，每 6 小时）
 │   ├── fetch_cme_futures               ← CME BTC 期货仓位快照（Settlements API，curl_cffi/Firecrawl）
 │   ├── fetch_polymarket                 ← Polymarket 预测市场监测（gamma-api 直连免 key）
+│   ├── fetch_compute                    ← GPU 算力价格（五个公开源，免 key）
 │   ├── fetch_etf_flows                 ← BTC 现货 ETF 资金流（Farside 直连 HTML 表）
 │   ├── fetch_breadth                   ← 市场广度 ABV（SPX 成分股在均线上方占比）
 │   ├── fetch_dts                       ← Treasury Daily Statement 现金流（Fiscal Data API）
@@ -186,6 +188,11 @@ market-base/
 │   ├── coinglass/{date}.json           ← Coinglass 全市场聚合快照（OI/清算/交易所分布）
 │   ├── cme_futures/{date}.json         ← CME BTC 期货仓位快照（全月份 OI + 期限结构）
 │   ├── etf_flows/etf_flows.csv         ← BTC 现货 ETF 资金流（Farside，12 ETF + Total，M USD）
+│   ├── compute/ornn_index.csv          ← Ornn 算力指数逐日现货（宽表 7 卡，观测日 upsert）
+│   ├── compute/quotes.csv              ← Vast.ai 撮合盘口分布（每日快照）
+│   ├── compute/market_weekly.csv       ← GetDeploying 周频算力中位（billing_type 原样）
+│   ├── compute/forward_curve.csv       ← Kalshi 算力合约行权价阶梯（仅 status=active）
+│   ├── compute/list_prices.csv         ← AWS / Azure GPU 挂牌价（每卡每小时）
 │   ├── notes/{filename}.md             ← 伴读抽屉「存笔记」（个人内容，已在 .gitignore）
 │   └── cache/{SYMBOL}_indicators.parquet ← 指标缓存（派生产物，mtime 失效）
 │   └── cache/option_conid.json          ← 期权合约 conId 缓存（免 qualify）
@@ -233,7 +240,7 @@ market-base/
 >
 > | workflow | 频率 | 拉什么 | 定位 |
 > |---|---|---|---|
-> | `daily-full` | 北京 05:00，周末也跑 | **其余全部 37 个 fetcher** + TSM 6-K + 分钟线（yfinance 1d/5m/15m/1h/4h）+ 派生指标（cross_asset / options_structure / bill_share / consensus / **wheel 看板** / LPI 快照）+ 时效断言 | **兜底主跑**：含三个加速班次的所有源，加速班次挂了/漏了，次日 05:00 必补齐 |
+> | `daily-full` | 北京 05:00，周末也跑 | **其余全部 38 个 fetcher** + TSM 6-K + 分钟线（yfinance 1d/5m/15m/1h/4h）+ 派生指标（cross_asset / options_structure / bill_share / consensus / **wheel 看板** / LPI 快照）+ 时效断言 | **兜底主跑**：含三个加速班次的所有源，加速班次挂了/漏了，次日 05:00 必补齐 |
 > | `evening-late` | 北京 23:15 | 仅 3 个「下午才发布昨日观测」的源：`fetch_fred` / `fetch_cboe` / `fetch_fsi`（~3min） | 让宏观/信用/通胀/波动率页当晚就看到 T-1，不等次日主跑 |
 > | `intraday-refresh` | 工作日 UTC 13-21 每 15 分钟 | 盘中价量 5 源：`fetch_yfinance` / `fetch_cboe` / `fetch_barchart_vol` / `fetch_rate_expectations` / `fetch_polymarket`；FRED 仅 UTC 13-14 班次；UTC 14:52 后回补上一收盘快照 OI 并重建 Wheel | 盘中新鲜度；尾班（21:52 UTC）确认指数收盘价入库；不拉分钟线与其他派生指标 |
 > | `cboe-retry` | UTC 周二到周六 02:30（北京 10:30） | 仅 `fetch_cboe`（补齐 VIX / SKEW / VXTH 三份慢文件） | 北京白天看到完整收盘数据；daily-full 缺列时仍按需 dispatch 同一 workflow |
@@ -380,7 +387,7 @@ uv run python -m src.server                        # 启动 Web，浏览器打�
 # 手动续期：`npx wrangler pages secret put LLM_API_KEY --project-name=market-base`
 
 # 测试
-uv run python -m pytest                            # 全量测试（969 个）
+uv run python -m pytest                            # 全量测试（1513 个）
 
 # GEX 计算（IBKR 优先，拿不到 Greeks 自动降级 yfinance）
 uv run python src/compute_gex.py                        # AAPL（默认）
@@ -525,7 +532,7 @@ uv run python src/sell_put.py --symbol TSM
 - **格式化（JS）**: 手写 JS（`frontend/public/js/*.js`、`functions/**/*.js`）走 prettier（`.prettierrc.json`：单引号 / 行宽 120 / trailingComma es5），同一个 pre-commit 入口，用 `frontend/node_modules/.bin/prettier`（`frontend/package.json` 的 devDependency）。范围**只有**这两个目录：`.astro` / CSS 不在 prettier 管辖内（astro 插件会整体重排 `is:inline` 脚本与相邻标签，静态排版节奏靠它们维持），`frontend/public/api/` 是 export_pages 产物已在 `.prettierignore` 里；首轮重排提交记在 `.git-blame-ignore-revs`
 - **类型提示**: 所有函数签名带类型注解，用 `|` 替代 `Optional`（Python 3.10+）
 - **import**: 先标准库 → 第三方 → `src.*`（`isort` 自动处理）
-- **测试**: pytest 测试套件（`tests/`，969 个测试），用 `tmp_path` 隔离 + autouse fixture 清理缓存。运行 `uv run python -m pytest`
+- **测试**: pytest 测试套件（`tests/`，1513 个测试），用 `tmp_path` 隔离 + autouse fixture 清理缓存。运行 `uv run python -m pytest`
 - **分析层约定**: 专题分析模块（`*_analysis.py`）只读 CSV 不写盘，读 CSV 统一走 `src/analysis_utils.py` 的 `read_csv_or_empty`，不各写各的 `_read`
 
 ### 8. 主站 Web UI/UX 设计原则（新面板/重构对齐用）

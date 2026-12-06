@@ -1,0 +1,228 @@
+"""compute_fetcher 纯函数测试：Azure 计量、Kalshi 阶梯、Vast 供给方、Ornn 缺列、GetDeploying 键。"""
+
+import pandas as pd
+import pytest
+
+from src.fetchers.compute_fetcher import (
+    QUOTE_COLUMNS,
+    _azure_hourly,
+    _getdeploying_frame,
+    _kalshi_close_date,
+    _kalshi_month,
+    _kalshi_rows,
+    _ornn_frame,
+    _payload,
+    _vast_row,
+    _vast_stats,
+)
+
+BASE_LINUX = {
+    "type": "Consumption",
+    "unitOfMeasure": "1 Hour",
+    "meterName": "ND96isrH100v5",
+    "skuName": "ND96isrH100v5",
+    "productName": "Virtual Machines NDsr H100 v5 Series",
+    "retailPrice": 98.32,
+    "effectiveStartDate": "2023-12-01T00:00:00Z",
+}
+
+
+def _variant(**overrides) -> dict:
+    return {**BASE_LINUX, **overrides}
+
+
+def test_azure_picks_linux_on_demand_over_spot_and_windows():
+    items = [
+        _variant(retailPrice=16.35, skuName="ND96isrH100v5 Spot", meterName="ND96isrH100v5 Spot"),
+        _variant(
+            retailPrice=37.16,
+            skuName="ND96isrH100v5 Low Priority",
+            meterName="ND96isrH100v5 Low Priority",
+        ),
+        _variant(
+            retailPrice=102.7,
+            productName="Virtual Machines NDsr H100 v5 Series Windows",
+        ),
+        _variant(retailPrice=98.32),
+    ]
+    assert _azure_hourly(items) == 98.32
+
+
+def test_azure_returns_none_without_base_meter():
+    items = [
+        _variant(retailPrice=16.35, skuName="ND96isrH100v5 Spot", meterName="ND96isrH100v5 Spot")
+    ]
+    assert _azure_hourly(items) is None
+
+
+@pytest.mark.parametrize(
+    ("ticker", "expected"),
+    [
+        ("KXH100MS-26DEC", "2026-12-01"),
+        ("KXB200MS-27AUG", "2027-08-01"),
+        ("KXH100MS-27JAN", "2027-01-01"),
+    ],
+)
+def test_kalshi_month_parses_monthly_tickers(ticker, expected):
+    assert _kalshi_month(ticker) == expected
+
+
+def test_kalshi_month_rejects_weekly_and_unknown_codes():
+    assert _kalshi_month("KXH100W-26DEC12") is None
+    assert _kalshi_month("KXH100MS-26XXX") is None
+
+
+def test_kalshi_close_date_uses_new_york_month_end():
+    # 12 月合约的 close_time 是次年 1 月 1 日 04:59Z，美东仍是 12 月 31 日
+    assert _kalshi_close_date("2027-01-01T04:59:59Z") == "2026-12-31"
+    assert _kalshi_close_date("2027-09-01T03:59:59Z") == "2027-08-31"
+
+
+def _kalshi_event(ticker: str, markets: list[dict]) -> dict:
+    return {"event_ticker": ticker, "markets": markets}
+
+
+def _market(strike: float, status: str = "active", **overrides) -> dict:
+    return {
+        "status": status,
+        "close_time": "2027-01-01T04:59:59Z",
+        "floor_strike": strike,
+        "no_bid_dollars": "0.60",
+        "no_ask_dollars": "0.70",
+        "last_price_dollars": "0.35",
+        "open_interest_fp": "12.5",
+        **overrides,
+    }
+
+
+def test_kalshi_rows_drop_settled_month_and_price_at_mid():
+    events = [
+        _kalshi_event("KXH100MS-26NOV", [_market(3.0, status="finalized")]),
+        _kalshi_event("KXH100MS-26DEC", [_market(3.0)]),
+    ]
+    rows = _kalshi_rows(events, pd.Timestamp("2026-12-06").date(), "H100")
+    assert len(rows) == 1
+    assert rows[0]["contract_month"] == "2026-12-01"
+    assert rows[0]["expiry"] == "2026-12-31"
+    assert rows[0]["yes_price"] == pytest.approx(0.35)
+
+
+def test_kalshi_rows_fall_back_to_last_price_without_quotes():
+    market = _market(3.0, no_bid_dollars="0.0000", no_ask_dollars="1.0000")
+    rows = _kalshi_rows(
+        [_kalshi_event("KXH100MS-26DEC", [market])], pd.Timestamp("2026-12-06").date(), "H100"
+    )
+    assert rows[0]["yes_price"] == pytest.approx(0.35)
+
+
+def test_vast_stats_quantiles():
+    stats = _vast_stats([1.0, 2.0, 3.0, 4.0, 10.0])
+    assert list(stats) == ["min", "p50", "p90", "max"]
+    assert stats["min"] == 1.0
+    assert stats["p50"] == 3.0
+    assert stats["max"] == 10.0
+    assert stats["p90"] == pytest.approx(7.6)
+
+
+def test_vast_row_counts_distinct_hosts_not_offers():
+    offers = [
+        {"dph_total": 4.0, "num_gpus": 2, "host_id": 1},
+        {"dph_total": 4.4, "num_gpus": 2, "host_id": 1},
+        {"dph_total": 6.0, "num_gpus": 2, "host_id": 2},
+        {"dph_total": None, "num_gpus": 2, "host_id": 3},
+    ]
+    row = _vast_row(pd.Timestamp("2026-12-06").date(), "H100", offers)
+    assert row is not None
+    assert row["offerings"] == 3
+    assert row["providers"] == 2
+    assert row["min"] == pytest.approx(2.0)
+    assert set(row) == set(QUOTE_COLUMNS)
+
+
+def test_vast_row_returns_none_without_prices():
+    assert _vast_row(pd.Timestamp("2026-12-06").date(), "H100", [{"dph_total": 0}]) is None
+
+
+def test_ornn_frame_keeps_missing_gpu_as_empty_column():
+    history = {
+        "H100 SXM": [
+            {"timestamp": "2026-12-04T04:00:00.000Z", "index_value": 3.0},
+            {"timestamp": "2026-12-05T04:00:00.000Z", "index_value": 2.9},
+        ]
+    }
+    latest = [{"gpu_type": "H100 SXM", "date": "2026-12-05T05:00:00.000Z", "index_value": 2.84}]
+    frame = _ornn_frame(history, latest)
+    assert list(frame.columns) == ["H100", "H200", "A100", "B200", "B300", "RTX5090", "RTXPRO6000"]
+    assert frame["H100"].notna().all()
+    assert frame["H200"].isna().all()
+    assert frame.loc["2026-12-05", "H100"] == pytest.approx(2.84)
+
+
+def test_ornn_frame_rejects_non_positive_values():
+    history = {"H100 SXM": [{"timestamp": "2026-12-05T04:00:00.000Z", "index_value": 0}]}
+    with pytest.raises(ValueError):
+        _ornn_frame(history, [])
+
+
+def _gd_row(**overrides) -> dict:
+    base = {
+        "gpu_slug": "amd-mi300x",
+        "date": "2025-12-01",
+        "billing_type": "ON_DEMAND",
+        "reservation_months": None,
+        "min_price": 1.5,
+        "max_price": 5.0,
+        "median_price": 2.0,
+        "provider_median_price": 2.1,
+        "provider_count": 2,
+        "offering_count": 10,
+    }
+    return {**base, **overrides}
+
+
+def test_getdeploying_keeps_minute_and_annual_series_apart():
+    raw = pd.DataFrame(
+        [
+            _gd_row(billing_type="ON_DEMAND", min_price=1.5, offering_count=22),
+            _gd_row(billing_type="ON_DEMAND_MINUTE", min_price=1.99, offering_count=4),
+            _gd_row(billing_type="RESERVATION", min_price=1.5, offering_count=2),
+            _gd_row(billing_type="RESERVATION_12_MONTH", min_price=1.49, offering_count=1),
+        ]
+    )
+    frame = _getdeploying_frame(raw)
+    assert len(frame) == 4
+    assert frame.duplicated(subset=["date", "gpu", "billing_type", "reservation_months"]).sum() == 0
+    assert set(frame["billing_type"]) == {
+        "ON_DEMAND",
+        "ON_DEMAND_MINUTE",
+        "RESERVATION",
+        "RESERVATION_12_MONTH",
+    }
+    assert frame.set_index("billing_type").loc["ON_DEMAND_MINUTE", "min"] == pytest.approx(1.99)
+
+
+class _StubResponse:
+    def __init__(self, payload, text: str = ""):
+        self._payload = payload
+        self.text = text
+
+    def json(self):
+        return self._payload
+
+
+class _HtmlResponse:
+    text = "<html>blocked</html>"
+
+    def json(self):
+        raise ValueError("Expecting value")
+
+
+def test_payload_rejects_error_body_with_http_200():
+    with pytest.raises(RuntimeError, match="异常体"):
+        _payload(_StubResponse({"error": "ip_blocked"}), "events", "Kalshi")
+    with pytest.raises(RuntimeError, match="非 JSON"):
+        _payload(_HtmlResponse(), "events", "Kalshi")
+
+
+def test_payload_returns_body_when_key_present():
+    assert _payload(_StubResponse({"events": []}), "events", "Kalshi") == {"events": []}

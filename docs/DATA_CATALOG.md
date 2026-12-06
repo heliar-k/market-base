@@ -143,12 +143,36 @@
 - `capex_guidance_events.json`：上述人工核对事件的维护源文件。
 
 抓取命令：`./bin/fetch_cloud_disclosure`（每日增量回溯 1 年；手动可用 `--years 2` 补深）。
-
 季度现金流另由 `./bin/fetch_sec_cashflow` 通过 SEC companyfacts 补全：
 CFO 使用 `NetCashProvidedByUsedInOperatingActivities`，AMZN Capex 使用
 `PaymentsToAcquireProductiveAssets`，其余三家使用 `PaymentsToAcquirePropertyPlantAndEquipment`。
 按相同 fiscal year 的 YTD 差分得到单季，保留 accession、form、filing_date、tag 与来源 URL，
 再与 `data/financials/{SYMBOL}/cashflow_quarterly.csv` 按报告期 upsert。
+
+---
+
+## 1f. GPU 算力价格与算力衍生品 — `data/compute/`
+
+五个产物，均为公开端点、无需密钥，抓取命令 `./bin/fetch_compute`（可用 `-s ornn,vast` 只跑单个源）：
+
+| 文件 | 内容 | 口径 |
+|---|---|---|
+| `ornn_index.csv` | Ornn Compute Price Index 逐日现货（宽表：H100/H200/A100/B200/B300/RTX5090/RTXPRO6000），观测日 upsert | neo-cloud 与实际成交的标准化 USD/GPU-hour，业务日发布 |
+| `quotes.csv` | Vast.ai 每日盘口分布 (date, source, gpu, billing_type, reservation_months, min, p50, p90, max, offerings, providers) | 撮合市场挂单价（SPOT），`providers` 为不同 host 数 |
+| `market_weekly.csv` | GetDeploying 周频中位，列同上 | 厂商挂牌页与定价 API 的整理；`billing_type` 原样保留 ON_DEMAND / ON_DEMAND_MINUTE / SPOT / RESERVATION / RESERVATION_12_MONTH / CUSTOM |
+| `forward_curve.csv` | Kalshi 算力合约行权价阶梯 (date, gpu, contract_month, expiry, strike, yes_price, open_interest) | 以 Ornn 指数结算的月度合约；`expiry` 取市场 close_time 的美东日期（月末），隐含远期价由分析层对阶梯积分得出 |
+| `list_prices.csv` | AWS / Azure 挂牌价 (date, provider, sku, gpu, gpu_count, price_hour, per_gpu_hour) | 官方 on-demand 挂牌价，按实例卡数（1 / 2 / 8 卡）折每卡每小时 |
+
+口径注意：
+
+- **四个源不能跨源求平均**。Ornn 是成交型现货指数、Vast 是挂单价、GetDeploying 是厂商挂牌价整理、AWS/Azure 是官方挂牌价上限。
+- **Ornn 免费档只回滚动 90 天**，历史靠每日 upsert 累积；`/api/term-curve`、小时粒度、存储指数需要订阅。
+- **Vast.ai 接口单次最多回 64 条**（`limit` 参数无效），按价格升序取最便宜一屏作为「现货地板」样本，`p90` 只代表这一屏。该源没有 H200 在架。
+- **Azure 返回同 SKU 的 Spot / Low Priority / Windows 计量**，`_azure_hourly()` 只取 Linux on-demand 基础档。
+- Kalshi 只保留 `status=active` 的档位；已结算月份不入快照，否则按最近到期取数会落到过去的合约上。
+- Kalshi 合约以 Ornn 指数结算，与 `ornn_index.csv` 同口径，可直接对照。
+
+数据时效：`ornn_index.csv` / `quotes.csv` / `forward_curve.csv` 预算 4 天，`market_weekly.csv` 预算 12 天（周频 + 改写延迟），`list_prices.csv` 预算 10 天。
 
 ---
 
