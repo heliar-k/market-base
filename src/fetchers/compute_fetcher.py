@@ -42,7 +42,7 @@ import requests
 
 from ..clock import ET, et_today
 from ..config import ROOT
-from ._io import upsert_timeseries
+from ._io import upsert_rows, upsert_timeseries
 
 logger = logging.getLogger(__name__)
 
@@ -277,7 +277,8 @@ def _vast_row(day: date, gpu: str, offers: list[dict]) -> dict | None:
     ]
     if not valid:
         return None
-    prices = [float(o["dph_total"]) / float(o["num_gpus"]) for o in valid]
+    # dph_base 只含算力，dph_total 额外含存储与网络；比价用前者
+    prices = [float(o.get("dph_base") or o["dph_total"]) / float(o["num_gpus"]) for o in valid]
     return {
         "date": day.isoformat(),
         "source": "vast",
@@ -514,7 +515,13 @@ def fetch_getdeploying(day: date) -> int:
     frame = _getdeploying_frame(pd.read_csv(StringIO(text)))
     if frame.empty:
         raise ValueError("GetDeploying 数据集里没有目标型号")
-    _write_snapshot(WEEKLY_PATH, frame, ["date", "gpu", "billing_type", "reservation_months"])
+    # 历史序列只增不删：周表每次重发完整历史，源若截断不能连带删掉本地已存的周次
+    upsert_rows(
+        WEEKLY_PATH,
+        frame,
+        subset=["date", "source", "gpu", "billing_type", "reservation_months"],
+        sort_by=["date", "gpu", "billing_type", "reservation_months"],
+    )
     logger.info(
         "GetDeploying → %s：%d 行，%s ~ %s",
         WEEKLY_PATH,

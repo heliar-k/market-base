@@ -163,6 +163,13 @@ def test_vast_row_counts_distinct_hosts_not_offers():
     assert set(row) == set(QUOTE_COLUMNS)
 
 
+def test_vast_row_prefers_compute_only_price():
+    offers = [{"dph_base": 8.0, "dph_total": 8.4, "num_gpus": 2, "host_id": 1}]
+    row = _vast_row(pd.Timestamp("2026-12-06").date(), "H100", offers)
+    assert row is not None
+    assert row["min"] == pytest.approx(4.0)
+
+
 def test_vast_row_returns_none_without_prices():
     assert _vast_row(pd.Timestamp("2026-12-06").date(), "H100", [{"dph_total": 0}]) is None
 
