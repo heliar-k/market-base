@@ -267,3 +267,107 @@ def test_empty_env_falls_back_to_deepseek_defaults(
 
     monkeypatch.setenv("LLM_BASE_URL", "https://api.deepseek.com/")
     assert llm_mod._base_url() == "https://api.deepseek.com"
+
+
+@pytest.mark.parametrize(
+    ("mod_path", "fn_name", "gen_getter", "text_getter"),
+    [
+        (
+            "src.volatility_dashboard",
+            "generate_dashboard",
+            lambda d: d["generator"],
+            lambda d: [x["text"] for x in d["narrative"]],
+        ),
+        (
+            "src.credit_analysis",
+            "generate_credit_overview",
+            lambda d: d["generator"],
+            lambda d: [
+                d["signals"]["what_changed"],
+                d["signals"]["why_it_matters"],
+                d["signals"]["what_to_watch"],
+            ],
+        ),
+        (
+            "src.inflation_analysis",
+            "generate_inflation_overview",
+            lambda d: d["generator"],
+            lambda d: [x["text"] for x in d["signals"]],
+        ),
+        (
+            "src.labor_analysis",
+            "generate_labor_overview",
+            lambda d: d["generator"],
+            lambda d: [x["text"] for x in d["signals"]],
+        ),
+        (
+            "src.treasury_analysis",
+            "generate_treasury_overview",
+            lambda d: d["generator"],
+            lambda d: [x["text"] for x in d["signals"]],
+        ),
+        (
+            "src.liquidity_analysis",
+            "liquidity_snapshot",
+            lambda d: d["evaluation"]["generator"],
+            lambda d: [
+                d["evaluation"]["net_liquidity"]["text"],
+                d["evaluation"]["outlook"]["text"],
+                d["evaluation"]["reserves"]["text"],
+            ],
+        ),
+        (
+            "src.assets_analysis",
+            "overview",
+            lambda d: d["generator"],
+            lambda d: [v["text"] for v in d["analysis"].values()],
+        ),
+        (
+            "src.assets_analysis",
+            "equities",
+            lambda d: d["generator"],
+            lambda d: [v["text"] for v in d["analysis"].values()],
+        ),
+    ],
+)
+def test_topic_modules_llm_three_states(
+    monkeypatch: pytest.MonkeyPatch,
+    mod_path: str,
+    fn_name: str,
+    gen_getter,
+    text_getter,
+) -> None:
+    """7 个专题模块（8 个端点）统一三态：无 key→rules，成功→llm，失败→rules-fallback。"""
+    import importlib
+
+    import src.llm as llm_mod
+
+    mod = importlib.import_module(mod_path)
+    fn = getattr(mod, fn_name)
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    out_rules = fn()
+    assert gen_getter(out_rules) == "rules"
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-test")
+    monkeypatch.setattr(
+        llm_mod,
+        "generate_narrative",
+        lambda _m, payload, _h: {
+            "sections": [
+                {"title": s["title"], "body": f"LLM:{s['body']}"} for s in payload["sections"]
+            ]
+        },
+    )
+    out_llm = fn()
+    assert gen_getter(out_llm) == "llm"
+    assert all(t.startswith("LLM:") for t in text_getter(out_llm))
+    if mod_path == "src.volatility_dashboard":
+        assert "score" in out_llm["narrative"][4]
+    if mod_path == "src.credit_analysis":
+        assert out_llm["signals"]["framework"]
+
+    monkeypatch.setattr(llm_mod, "generate_narrative", lambda *_a, **_k: None)
+    out_fb = fn()
+    assert gen_getter(out_fb) == "rules-fallback"
+    assert text_getter(out_fb) == text_getter(out_rules)

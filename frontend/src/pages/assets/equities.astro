@@ -14,7 +14,7 @@ import Section from '../../components/Section.astro';
   <Section id="breadth" title="市场广度" sub="含动能集中度" />
   <!-- ABV 走势:条件性(子源缺失时为空),不进 Section;雷达/分析师目标价已升 Section(空数据 JS display:none) -->
   <div id="abv-chart" class="re-block"></div>
-  <Section id="analysis" title="规则引擎解读" />
+  <Section id="analysis" title="结构研判" />
   <Section id="analyst" title="Nasdaq 100 分析师目标价" sub="12 个月分析师共识目标价 · 日频缓存展示" />
   <Section id="radar" title="Nasdaq 100 成分股雷达" sub="内部动能结构 · 日频快照">
     <span slot="head" id="radar-badge"></span>
@@ -29,7 +29,7 @@ import Section from '../../components/Section.astro';
 // 小节锚点导航（#29：与其余专题页同一写法）
 document.getElementById('page-toc').innerHTML = [
   ['总览', 'overview'], ['指数走势', 'index-chart'], ['市场广度', 'breadth'],
-  ['规则引擎解读', 'analysis'], ['分析师目标价', 'analyst'], ['成分股雷达', 'radar'], ['近期数据', 'recent'],
+  ['结构研判', 'analysis'], ['分析师目标价', 'analyst'], ['成分股雷达', 'radar'], ['近期数据', 'recent'],
 ].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
 
 let D = null;           // API 数据
@@ -83,7 +83,7 @@ async function load() {
   renderAnalyst();
   renderRadar();
   renderRecent();
-  R.foot(null, { src: 'yfinance（广度/目标价）+ Wikipedia（成分股）' });
+  R.foot(D.generator, { src: 'yfinance（广度/目标价）+ Wikipedia（成分股）' });
 
   // 页面事实集（契约见 js/ai-context.js）：这页可问的读数分四层 —— 5 个指数的收盘与日涨跌、
   // 广度三件（ABV200 / ABV50 / 大小盘 20 日差）、走势图末端的近一年归一化、NDX 内部结构与

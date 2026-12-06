@@ -42,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import ETF_POOL, FX_PAIRS
+from src.llm import rewrite_sections
 from src.wheel_scanner import WHEEL_POOL, normalize_directional_walls
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,41 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # LLM 预留：_llm_generate() 接好 LLM 后返回同构 dict，未接入时返回 None
 # → 调用方回落规则引擎（_generate_* 统一入口，参考 liquidity_analysis 模式）
+_ASSETS_OVERVIEW_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的大类资产总览 4 段交叉研判：
+跨资产相关性 / 美元与商品 / 展望 / 风险偏好。
+要求：
+1. 每段保持两行或紧凑段落结构（结论在前、核心读数依据在后），
+   串联股债相关性、美元与商品、净流动性与风险偏好的共振或背离；
+2. 保留输入关键数字与方向判断，严禁编造输入事实之外的任何数字，不给出具体买卖建议。"""
+
+_ASSETS_EQUITIES_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的美股广度与结构 3 段研判（动能集中度 / 内部健康度 / 展望）。
+要求：
+1. 紧扣大小盘分化（SPX/RUT 20 日差）与 ABV50/ABV200 市场广度，
+   给出凝练的结构健康度判断与后续观察锚点；
+2. 保留输入关键数字与方向判断，严禁编造输入事实之外的任何数字，不给出具体买卖建议。"""
+
+
+def _rewrite_named_analysis(
+    module: str,
+    rule_map: dict,
+    prompt_hint: str,
+) -> tuple[dict, str]:
+    """将 {key: {title, text}} 形式的板块分析交给 LLM 改写，失败回落规则底稿。"""
+    keys = [
+        k for k, v in rule_map.items() if isinstance(v, dict) and v.get("title") and v.get("text")
+    ]
+    if not keys:
+        return rule_map, "rules"
+    secs = [{"title": rule_map[k]["title"], "body": rule_map[k]["text"]} for k in keys]
+    rew, gen = rewrite_sections(module, secs, prompt_hint)
+    merged = {**rule_map}
+    for k, item in zip(keys, rew):
+        merged[k] = {**rule_map[k], "text": item["body"]}
+    return merged, gen
+
+
 def _llm_generate(section: str) -> dict | None:
     """LLM 生成接人点。section ∈ {cross_analysis, equity_analysis, radar, enso}。
 
@@ -270,7 +306,13 @@ def overview() -> dict:
     # 相关性热力
     out["corr"] = _corr_series()
     out["alerts"] = _corr_alerts()
-    out["analysis"] = cross_analysis()
+    analysis, gen = _rewrite_named_analysis(
+        "assets_overview",
+        cross_analysis(),
+        _ASSETS_OVERVIEW_PROMPT_HINT,
+    )
+    out["analysis"] = analysis
+    out["generator"] = gen
     return out
 
 
@@ -579,7 +621,13 @@ def equities() -> dict:
             else []
         )
 
-    out["analysis"] = equity_analysis(out["breadth"])
+    analysis, gen = _rewrite_named_analysis(
+        "assets_equities",
+        equity_analysis(out["breadth"]),
+        _ASSETS_EQUITIES_PROMPT_HINT,
+    )
+    out["analysis"] = analysis
+    out["generator"] = gen
     out["analyst"] = analyst_board()
     out["radar"] = ndx_radar()
     return out

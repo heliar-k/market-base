@@ -24,6 +24,7 @@ import pandas as pd
 
 from src.analysis_utils import chg_pct, latest, read_csv_or_empty
 from src.config import ROOT
+from src.llm import rewrite_sections
 from src.volatility_analysis import ZONES, term_structure
 
 # ── 34 指数定义：符号 → (中文名, 分类, 本地列, 本地源) ──
@@ -617,20 +618,27 @@ def _narrative(rows: list[dict], st: dict, df: pd.DataFrame, term: dict) -> list
     ]
 
 
-def _llm_generate_dashboard() -> dict | None:
-    """LLM 生成入口（预留）：返回同构 dict 或 None（回落规则引擎）。"""
-    return None
+_VOL_DASH_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的波动率全景仪表盘 6 段研判。
+要求：
+1. 每段保持与输入相同的 title 和段落结构，重点串联跨市场波动来源、期限结构与交易含义的因果关系；
+2. 保留每段的核心结论方向、关键变化量与观察触发条件，不逐项罗列页面表格里已有的 30 个指数清单；
+3. 严禁编造输入事实之外的任何数字，不给出具体买卖指令。"""
 
 
-_LLM_ENABLED = False
+def _llm_generate_dashboard(
+    rule_narr: list[dict],
+    facts: dict,
+) -> tuple[list[dict], str]:
+    """LLM 改写 6 段叙事并保留原附加字段（如 score），失败回落规则底稿。"""
+    secs = [{"title": item["title"], "body": item["text"]} for item in rule_narr]
+    rew, gen = rewrite_sections("volatility_dashboard", secs, _VOL_DASH_PROMPT_HINT, facts=facts)
+    merged = [{**orig, "text": r["body"]} for orig, r in zip(rule_narr, rew)]
+    return merged, gen
 
 
 def generate_dashboard() -> dict:
-    """波动率全景仪表盘统一入口：LLM 优先（预留），规则引擎兜底。"""
-    if _LLM_ENABLED:
-        llm_out = _llm_generate_dashboard()
-        if llm_out is not None:
-            return {**llm_out, "generator": "llm"}
+    """波动率全景仪表盘统一入口：LLM 改写叙事优先，规则引擎兜底。"""
     cboe, yf, bc = _load()
     if cboe.empty or "VIX" not in cboe:
         return {"error": "data/cboe/volatility.csv 为空，先运行 ./bin/fetch_cboe"}
@@ -641,9 +649,15 @@ def generate_dashboard() -> dict:
     s1y = cboe["VIX1Y"].dropna() if "VIX1Y" in cboe else pd.Series(dtype=float)
     term["labels"].append("1Y")
     term["values"].append(round(float(s1y.iloc[-1]), 2) if not s1y.empty else None)
+    as_of = cboe.index.max().strftime("%Y-%m-%d")
+    rule_narr = _narrative(rows, st, cboe, term)
+    narr, gen = _llm_generate_dashboard(
+        rule_narr,
+        {"as_of": as_of, "regime": st.get("regime"), "vix_term_state": term.get("state")},
+    )
     return {
-        "generator": "rules",
-        "as_of": cboe.index.max().strftime("%Y-%m-%d"),
+        "generator": gen,
+        "as_of": as_of,
         # Barchart 快照日频更新且不滞后（CBOE CDN 延迟一天），页头需区分两个时效
         "as_of_snapshot": (
             bc.index.max().strftime("%Y-%m-%d")
@@ -656,7 +670,7 @@ def generate_dashboard() -> dict:
         "stats": st,
         "risk_matrix": _risk_matrix(rows),
         "trade_map": _trade_map(rows),
-        "narrative": _narrative(rows, st, cboe, term),
+        "narrative": narr,
         "term_structure": term,
         # 区间色表下发（前端色条直接消费）
         "zones": [{"label": lb, "color": c} for lb, _, _, c in ZONES],

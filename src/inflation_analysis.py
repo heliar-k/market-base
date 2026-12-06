@@ -30,6 +30,7 @@ from src.analysis_utils import chg_prev as _chg_prev
 from src.analysis_utils import read_csv_or_empty
 from src.analysis_utils import release_dates as _release_dates
 from src.config import ROOT, config
+from src.llm import rewrite_sections
 
 FRED_DIR = ROOT / "data" / "fred"
 
@@ -370,20 +371,16 @@ def recent_rows(df: pd.DataFrame, ppi: pd.DataFrame, n: int = 12) -> list[dict]:
     return rows
 
 
-def _llm_generate() -> dict | None:
-    """LLM 生成入口（预留，未启用返回 None，调用方回落规则引擎）。"""
-    return None
-
-
-_LLM_ENABLED = False
+_INFLATION_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的通胀专题研判（通胀现状 / 结构驱动 / 通胀预期 / 预测市场）。
+要求：
+1. 将 CPI/核心 PCE、Shapiro 供需分解、盈亏平衡利率与调查预期串成紧凑的宏观通胀逻辑；
+2. 每段突出核心结论、主要分项驱动与政策约束含义，保留输入关键数字与方向判断；
+3. 严禁编造输入事实之外的任何数字，不给出投资指令。"""
 
 
 def generate_inflation_overview() -> dict:
-    """通胀专题总览统一入口：LLM 优先（预留），规则引擎兜底。"""
-    if _LLM_ENABLED:
-        llm_out = _llm_generate()
-        if llm_out is not None:
-            return {**llm_out, "generator": "llm"}
+    """通胀专题总览统一入口：LLM 改写研判优先，规则引擎兜底。"""
     df = _read("inflation")
     if df.empty or "CPI" not in df.columns:
         return {"error": "data/fred/inflation/inflation.csv 缺失或为空，先运行 ./bin/fetch_fred"}
@@ -409,16 +406,25 @@ def generate_inflation_overview() -> dict:
     market = market_expectations(df)
     survey = survey_expectations(df, sce)
 
+    rule_signals = [
+        {"title": "通胀现状", "text": signal_level(cards)},
+        {"title": "结构驱动", "text": signal_drivers(comp, shapiro_out)},
+        {"title": "通胀预期", "text": signal_expectations(market, survey)},
+        *([{"title": "预测市场", "text": pm}] if (pm := polymarket_signal()) else []),
+    ]
+    rew, gen = rewrite_sections(
+        "inflation",
+        [{"title": s["title"], "body": s["text"]} for s in rule_signals],
+        _INFLATION_PROMPT_HINT,
+        facts={"as_of": cards["cpi"]["as_of"]},
+    )
+    signals = [{"title": s["title"], "text": s["body"]} for s in rew]
+
     return {
-        "generator": "rules",
+        "generator": gen,
         "as_of": cards["cpi"]["as_of"],
         "cards": cards,
-        "signals": [
-            {"title": "通胀现状", "text": signal_level(cards)},
-            {"title": "结构驱动", "text": signal_drivers(comp, shapiro_out)},
-            {"title": "通胀预期", "text": signal_expectations(market, survey)},
-            *([{"title": "预测市场", "text": pm}] if (pm := polymarket_signal()) else []),
-        ],
+        "signals": signals,
         "yoy_history": yoy_history(df),
         "components": [
             {

@@ -19,6 +19,12 @@ def _clean_test_cache():
 
 
 @pytest.fixture(autouse=True)
+def _no_live_llm(monkeypatch):
+    """默认关闭实网 LLM 调用，避免本机 .env 的 LLM_API_KEY 让单元测试发真实 HTTP 请求。"""
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_barchart_browser(monkeypatch):
     """禁用 Barchart 浏览器降级通道（真起 chromium，会污染 TUI 测试 event loop）。"""
 

@@ -58,8 +58,8 @@ def _thinking_mode() -> str | None:
 
 
 _SYSTEM_PROMPT = """\
-你是美股宏观研究站「观澜台」的研判撰写员，读者是懂市场的自己人。
-输入是规则引擎已经算好的事实（全部数字、区间、信号标签），你的职责是把它们改写成专业简体中文研判叙事。
+你是美股宏观研究站「观澜台」的研判撰写员，读者是懂市场的专业投资者。
+输入是规则引擎已经算好的事实（全部数字、区间、信号标签），你的职责是把它们改写成正式、凝练、克制的机构宏观研报书面语。
 规则：
 1. 允许重组段落、串联因果、补充不含数字的定性判断（资金面情绪、风险偏好、跨段呼应）。
 2. 禁止出现输入事实之外的任何数字；禁止编造数据。
@@ -67,7 +67,9 @@ _SYSTEM_PROMPT = """\
 4. 只改写 body 文字，title 保持原文不动；输出与输入同构的 JSON：
    {"sections": [{"title": "...", "body": "..."}]}
 5. 每段 body 与输入对应段长度相当（不超过约 1.5 倍）——研判段落是卡片版式里的
-   定长格子，超长会挤破版面。"""
+   定长格子，超长会挤破版面。
+6. 使用规范书面财经用语，禁止口语化表达（如「掂量」「亮着」「压着」「收着」「往上抬」等），
+   禁止「快变量/慢变量」「属弱共振」「不是…而是…」「并非…」「激进/稳健/保守」等套话。"""
 
 
 def llm_enabled() -> bool:
@@ -207,3 +209,21 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
     except OSError:  # noqa: BLE001 缓存写失败不影响本次结果
         pass
     return result
+
+
+def rewrite_sections(
+    module: str,
+    sections: list[dict],
+    prompt_hint: str,
+    facts: dict | None = None,
+) -> tuple[list[dict], str]:
+    """统一三态改写入口：返回 (sections, generator)，generator 为 llm / rules-fallback / rules。"""
+    if not llm_enabled():
+        return sections, "rules"
+    payload: dict = {"sections": sections}
+    if facts:
+        payload["facts"] = facts
+    out = generate_narrative(module, payload, prompt_hint)
+    if out is not None:
+        return out["sections"], "llm"
+    return sections, "rules-fallback"

@@ -178,7 +178,7 @@ async function load() {
     .filter(([k, v]) => v && v.text)
     .map(([k, v]) => R.judgeCard(v.title || labels[k] || k, v.text, R.LINES_JUDGE)).join(''));
 
-  R.foot(null, { src: 'yfinance / FRED / Nasdaq Trader' });
+  R.foot(d.generator, { src: 'yfinance / FRED / Nasdaq Trader' });
 
   // 页面事实集（契约见 js/ai-context.js）：7 张分组表和相关性热力只落在 DOM/canvas 上，
   // 摘要抓不到数字，故按分组挑代表品种给「最新价 + 日涨跌」，相关矩阵整张交给 matrix 字段。

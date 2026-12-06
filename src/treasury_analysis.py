@@ -27,6 +27,7 @@ import pandas as pd
 from src.analysis_utils import chg_prev as _chg_prev
 from src.analysis_utils import read_csv_or_empty, release_dates
 from src.config import ROOT, config
+from src.llm import rewrite_sections
 
 FRED_DIR = ROOT / "data" / "fred"
 
@@ -349,6 +350,14 @@ def _coupon_size_guided(body: str) -> str | None:
     return "decrease"
 
 
+_TREASURY_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的美债需求与供给专题研判（海外需求 / 国别结构 / 发行结构）。
+要求：
+1. 将海外总持仓与官方占比、主要持有国增减、Bill 占比与季度再融资声明串成清晰的供需分析；
+2. 每段控制在 80-160 字内，突出核心结论、历史位置与期限溢价含义，勿超出输入段落篇幅；
+3. 保留输入关键数字与方向判断，严禁编造输入事实之外的任何数字，不给出投资指令。"""
+
+
 def generate_treasury_overview() -> dict:
     """美债需求专题总览统一入口（规则引擎，LLM 预留同 inflation_analysis）。"""
     tic = _read_tic()
@@ -412,18 +421,26 @@ def generate_treasury_overview() -> dict:
 
     holdings = holdings_table(tic)
     refunding = refunding_meta()
+    rule_signals = [
+        {
+            "title": "海外需求",
+            "text": signal_foreign(cards, cards["net_total"]["net_12m_b"]),
+        },
+        {"title": "国别结构", "text": signal_countries(holdings)},
+        {"title": "发行结构", "text": signal_issuance(cards, refunding)},
+    ]
+    rew, gen = rewrite_sections(
+        "treasury",
+        [{"title": s["title"], "body": s["text"]} for s in rule_signals],
+        _TREASURY_PROMPT_HINT,
+        facts={"as_of": cards["hold_total"]["as_of"]},
+    )
+    signals = [{"title": s["title"], "text": s["body"]} for s in rew]
     return {
-        "generator": "rules",
+        "generator": gen,
         "as_of": cards["hold_total"]["as_of"],
         "cards": cards,
-        "signals": [
-            {
-                "title": "海外需求",
-                "text": signal_foreign(cards, cards["net_total"]["net_12m_b"]),
-            },
-            {"title": "国别结构", "text": signal_countries(holdings)},
-            {"title": "发行结构", "text": signal_issuance(cards, refunding)},
-        ],
+        "signals": signals,
         "holdings_history": holdings_history(tic),
         "holdings": holdings,
         "mspd": mspd_table(mspd),

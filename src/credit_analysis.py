@@ -33,6 +33,7 @@ from src.analysis_utils import (
 )
 from src.analysis_utils import latest as _latest
 from src.config import ROOT, config
+from src.llm import rewrite_sections
 
 FRED_DIR = ROOT / "data" / "fred"
 
@@ -811,28 +812,38 @@ def generate_euro_sovereign() -> dict:
     return euro_sovereign(df)
 
 
-# ── LLM 预留 + 统一入口 ──────────────────────────────────────────────────
+# ── LLM 改写 + 统一入口 ──────────────────────────────────────────────────
+
+_CREDIT_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的信用市场三段式研判（发生了什么变化 / 为什么重要 / 下一步看什么）。
+要求：
+1. 三段各自紧扣标题定位，把 HY/IG 利差、实际融资成本（all-in yield）、
+   SLOOS 银行信贷标准与金融条件串成清晰因果；
+2. 保留输入中的所有关键读数与方向判断，不复述上方卡片已单独展示的静态分位表，不给出买卖建议；
+3. 严禁编造输入事实之外的任何数字。"""
+
+_CREDIT_SIGNAL_KEYS = (
+    ("what_changed", "发生了什么变化"),
+    ("why_it_matters", "为什么重要"),
+    ("what_to_watch", "下一步看什么"),
+)
 
 
-def _llm_generate() -> dict | None:
-    """LLM 生成入口（预留）。返回同构 dict 后置 `_LLM_ENABLED = True`。"""
-    return None
-
-
-_LLM_ENABLED = False
-
-
-def _llm_try() -> dict | None:
-    """LLM 命中则返回带 generator 标记的结果，否则 None（走规则引擎）。"""
-    if not _LLM_ENABLED:
-        return None
-    out = _llm_generate()
-    return {**out, "generator": "llm"} if out is not None else None
+def _llm_rewrite_signals(sig: dict, facts: dict) -> tuple[dict, str]:
+    """将信用三段研判交给 LLM 受控改写，失败回落规则底稿。"""
+    secs = [
+        {"title": title, "body": sig[key]} for key, title in _CREDIT_SIGNAL_KEYS if sig.get(key)
+    ]
+    if len(secs) != len(_CREDIT_SIGNAL_KEYS):
+        return sig, "rules"
+    rew, gen = rewrite_sections("credit", secs, _CREDIT_PROMPT_HINT, facts=facts)
+    merged = {**sig}
+    for (key, _), item in zip(_CREDIT_SIGNAL_KEYS, rew):
+        merged[key] = item["body"]
+    return merged, gen
 
 
 def generate_credit_overview() -> dict:
-    if (llm := _llm_try()) is not None:
-        return llm
     df_vol, df_cr, df_rates = _read("volatility"), _read("credit"), _read("rates")
     df_liq, df_sent = _read("liquidity"), _read("sentiment")
     df_ofr, df_yf = _read_ofr(), _read_yf()
@@ -841,14 +852,18 @@ def generate_credit_overview() -> dict:
     out = overview(df_vol, df_cr, df_rates, df_liq, df_sent, df_ofr, df_yf)
     household = read_csv_or_empty(ROOT / "data" / "nyfed_household" / "household_credit.csv")
     out["household_quality"] = household_quality(household)
-    out["generator"] = "rules"
-    out["as_of"] = _latest_date(df_vol)
+    as_of = _latest_date(df_vol)
+    out["as_of"] = as_of
+    sig, gen = _llm_rewrite_signals(
+        out["signals"],
+        {"as_of": as_of, "regime": (out.get("regime") or {}).get("label")},
+    )
+    out["signals"] = sig
+    out["generator"] = gen
     return out
 
 
 def generate_credit_cds() -> dict:
-    if (llm := _llm_try()) is not None:
-        return llm
     df_rates, df_yf = _read("rates"), _read_yf()
     if df_rates.empty or "DGS10" not in df_rates:
         return {"error": "fred/rates.csv 缺 DGS10，先运行 ./bin/fetch_fred"}
@@ -859,8 +874,6 @@ def generate_credit_cds() -> dict:
 
 
 def generate_credit_stress() -> dict:
-    if (llm := _llm_try()) is not None:
-        return llm
     df_vol, df_rates, df_yf = _read("volatility"), _read("rates"), _read_yf()
     df_fx = _read("fx")
     if df_vol.empty or "HY_OAS" not in df_vol:

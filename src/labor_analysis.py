@@ -24,6 +24,7 @@ from src.analysis_utils import chg_prev as _chg_prev
 from src.analysis_utils import read_csv_or_empty
 from src.analysis_utils import release_dates as _release_dates
 from src.config import ROOT, config
+from src.llm import rewrite_sections
 
 FRED_DIR = ROOT / "data" / "fred"
 
@@ -335,6 +336,14 @@ def indicators_table(labor: pd.DataFrame, lm: pd.DataFrame) -> list[dict]:
     return rows
 
 
+_LABOR_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的就业专题研判（就业现状 / 结构 / 展望 / 预测市场）。
+要求：
+1. 将失业率、萨姆规则、新增非农、初请失业金与 JOLTS/工资增速结合，区分周期降温与衰退拐点；
+2. 每段突出核心结论、结构分化与后续关键验证门槛，保留输入关键数字与方向判断；
+3. 严禁编造输入事实之外的任何数字，不给出投资指令。"""
+
+
 def generate_labor_overview() -> dict:
     """就业专题总览统一入口（规则引擎，LLM 预留同 inflation_analysis）。"""
     labor = _read("labor")
@@ -393,16 +402,25 @@ def generate_labor_overview() -> dict:
         read_csv_or_empty(ROOT / "data" / "challenger" / "challenger.csv")
     )
 
+    rule_signals = [
+        {"title": "就业现状", "text": signal_current(cards, sahm)},
+        {"title": "结构", "text": signal_structure(cards, vu, eci_yoy, quits_chg)},
+        {"title": "展望", "text": signal_outlook(cards, sahm)},
+        *([{"title": "预测市场", "text": pm}] if (pm := polymarket_signal()) else []),
+    ]
+    rew, gen = rewrite_sections(
+        "labor",
+        [{"title": s["title"], "body": s["text"]} for s in rule_signals],
+        _LABOR_PROMPT_HINT,
+        facts={"as_of": cards["unrate"]["as_of"]},
+    )
+    signals = [{"title": s["title"], "text": s["body"]} for s in rew]
+
     return {
-        "generator": "rules",
+        "generator": gen,
         "as_of": cards["unrate"]["as_of"],
         "cards": cards,
-        "signals": [
-            {"title": "就业现状", "text": signal_current(cards, sahm)},
-            {"title": "结构", "text": signal_structure(cards, vu, eci_yoy, quits_chg)},
-            {"title": "展望", "text": signal_outlook(cards, sahm)},
-            *([{"title": "预测市场", "text": pm}] if (pm := polymarket_signal()) else []),
-        ],
+        "signals": signals,
         "nfp_history": nfp_history(labor),
         "structure": structure,
         "indicators": indicators_table(labor, lm),

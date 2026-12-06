@@ -22,6 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis_utils import read_csv_or_empty as _csv
+from src.llm import rewrite_sections
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -400,12 +401,29 @@ def _narrative(liq: pd.DataFrame, rates: pd.DataFrame) -> dict:
         f"{res_head}。\n" + " · ".join(msg) + f"。\n{res_verify}" if msg else "准备金数据不足。"
     )
 
-    return {
+    rule_eval = {
         "net_liquidity": {"title": "净流动性", "text": nl_text},
         "outlook": {"title": "展望", "text": outlook_text},
         "reserves": {"title": "准备金", "text": res_text},
-        "generator": "rules",
     }
+    keys = ("net_liquidity", "outlook", "reserves")
+    secs = [{"title": rule_eval[k]["title"], "body": rule_eval[k]["text"]} for k in keys]
+    rew, gen = rewrite_sections("liquidity", secs, _LIQUIDITY_PROMPT_HINT)
+    out_eval: dict = {
+        k: {"title": rule_eval[k]["title"], "text": item["body"]} for k, item in zip(keys, rew)
+    }
+    out_eval["generator"] = gen
+    return out_eval
+
+
+_LIQUIDITY_PROMPT_HINT = """\
+这是美股宏观研究站「观澜台」的美元流动性主页三段式研判（净流动性 / 展望 / 准备金）。
+要求：
+1. 每段保持「第一行结论、第二行核心依据、第三行触发/验证条件」的三行结构
+   （在 JSON 字符串内用 \\n 分行，确保输出严格合法的 JSON）；
+2. 将联储资产负债表、TGA/RRP 财政抽水与货币市场利差（SOFR−IORB / SRF / NFCI）
+   的因果讲透，每段控制在 100-180 字内；
+3. 保留输入关键数字与方向判断，严禁编造输入事实之外的任何数字，不给出投资指令。"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
