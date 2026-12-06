@@ -155,9 +155,14 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
     cache = _cache_path(module, payload, prompt_hint)
     if cache.is_file():
         try:
-            out = json.loads(cache.read_text())
-            if validate_sections(out["sections"], payload) is None:
-                return out  # 缓存只存校验过的输出，double-check 防手改缓存文件
+            age = time.time() - cache.stat().st_mtime
+            if age <= _CACHE_TTL_DAYS * 86400:
+                out = json.loads(cache.read_text())
+                if validate_sections(out["sections"], payload) is None:
+                    _cache_prune(module)
+                    return out  # 缓存只存校验过的输出，double-check 防手改缓存文件
+            else:
+                _cache_prune(module)
         except Exception:  # noqa: BLE001 缓存坏了当 miss
             pass
     try:

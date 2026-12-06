@@ -70,14 +70,26 @@ jobs:
         working-directory: frontend
 
       # LLM 叙事内容寻址缓存（data/cache/llm，键含 facts 哈希——数据不变零调用）。
-      # export 前恢复、export 后保存；key 含 github.sha（每次运行唯一）
-      # 保证新条目总能写入新缓存项，restore-keys 兜底上一次的缓存。
+      # restore + 内容哈希对比 + 条件 save：只有目录内容实际变化时才上传新缓存包，
+      # 避免全量命中缓存的班次重复打包上传。
       - name: Restore LLM narrative cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: data/cache/llm
-          key: llm-narrative-${{ github.sha }}
-          restore-keys: llm-narrative-
+          key: llm-narrative-v1-restore-only
+          restore-keys: |
+            llm-narrative-v1-
+            llm-narrative-
+
+      - name: Snapshot LLM cache hash (before)
+        id: llm_cache_before
+        run: |
+          if [ -d data/cache/llm ] && [ -n "$(find data/cache/llm -type f -print -quit)" ]; then
+            h=$(find data/cache/llm -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')
+          else
+            h=empty
+          fi
+          echo "hash=$h" >> "$GITHUB_OUTPUT"
 
       # API JSON 直落 frontend/public/api/（astro build 拷进 dist/；工单 #12 起
       # export_pages 仅剩 JSON 导出这一条链，PAGES_JSON_ONLY env 已退役）
@@ -90,6 +102,26 @@ jobs:
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_THINKING: ${{ vars.LLM_THINKING }}
+
+      - name: Snapshot LLM cache hash (after)
+        id: llm_cache_after
+        if: always()
+        run: |
+          if [ -d data/cache/llm ] && [ -n "$(find data/cache/llm -type f -print -quit)" ]; then
+            h=$(find data/cache/llm -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')
+          else
+            h=empty
+          fi
+          echo "hash=$h" >> "$GITHUB_OUTPUT"
+
+      - name: Save LLM narrative cache
+        if: >-
+          steps.llm_cache_after.outputs.hash != 'empty' &&
+          steps.llm_cache_after.outputs.hash != steps.llm_cache_before.outputs.hash
+        uses: actions/cache/save@v4
+        with:
+          path: data/cache/llm
+          key: llm-narrative-v1-${{ steps.llm_cache_after.outputs.hash }}
 
       # 部署已成功，只标黄不标红（exit 1 会为非问题报警）；无标记则空转
       - name: LLM fallback → warning

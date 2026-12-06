@@ -339,12 +339,14 @@ def _build_summary_inputs(
     matched = [s for s in scenarios if s.get("matched")]
     warn_alerts = [a for a in alerts if a.get("topics")]
 
-    vix = _member_sub_value(mkt, "VIX 水平")
-    if vix is None and "VIX" in series and not series["VIX"].empty:
-        vix = float(series["VIX"].iloc[-1])
-    vix = round(vix, 2) if vix is not None else None
+    vix_raw = _member_sub_value(mkt, "VIX 水平")
+    if vix_raw is None and "VIX" in series and not series["VIX"].empty:
+        vix_raw = float(series["VIX"].iloc[-1])
+    # 盘中连续浮点按整数取整，避免 0.01 级抖动每 15 分钟击穿 LLM 内容寻址缓存
+    vix = round(vix_raw) if vix_raw is not None else None
+    move_int = round(move) if move is not None else None
     hy = (
-        round(float(series["HY_OAS"].iloc[-1]), 0)
+        round(float(series["HY_OAS"].iloc[-1]))
         if "HY_OAS" in series and not series["HY_OAS"].empty
         else None
     )
@@ -356,7 +358,7 @@ def _build_summary_inputs(
     slope = _member_sub_value(mkt, "VIX 期限斜率")
     gex = _member_sub_value(mkt, "SPY net_gex")
     rec_prob = (
-        round(float(polymarket["recession"]["prob"]) * 100, 1)
+        round(float(polymarket["recession"]["prob"]) * 100)
         if polymarket and (polymarket.get("recession") or {}).get("prob") is not None
         else None
     )
@@ -409,13 +411,13 @@ def _build_summary_inputs(
     # 第 4 段：期权收租 / 对冲（45-70 字）
     opt_bits: list[str] = []
     if vix is not None:
-        opt_bits.append(f"VIX {vix:.2f}")
+        opt_bits.append(f"VIX {vix}")
     if slope is not None:
         opt_bits.append("期限升水" if slope <= 0 else "期限倒挂")
     if gex is not None:
         opt_bits.append("负 Gamma" if gex < 0 else "正 Gamma")
-    if move is not None:
-        opt_bits.append(f"MOVE {move:.2f}")
+    if move_int is not None:
+        opt_bits.append(f"MOVE {move_int}")
     opt_prefix = "、".join(opt_bits) if opt_bits else "波动率结构待更新"
     opt_body = opt_prefix + "；升水尚在可挑位收租，负 Gamma 叠加债波走高时宜抬高保护权重。"
 
@@ -426,16 +428,41 @@ def _build_summary_inputs(
         {"title": "期权收租 / 对冲", "body": opt_body},
     ]
 
-    # 精炼稳定事实集（不含实时时间戳与 24h 成交额，保证 LLM 缓存稳定命中）
+    # 精炼稳定事实集：剔除时间戳、成员连续子读数与相关系数小数，只在结构变化或整数跨档时重算
+    stable_cons = (
+        {
+            axis: {
+                "state": grp.get("state"),
+                "n_on": grp.get("n_on"),
+                "n_off": grp.get("n_off"),
+                "n_present": grp.get("n_present"),
+                "n_members": grp.get("n_members"),
+                "members": [
+                    {
+                        "name": m.get("name"),
+                        "present": bool(m.get("present")),
+                        "vote": m.get("vote"),
+                    }
+                    for m in (grp.get("members") or [])
+                ],
+            }
+            for axis in ("market", "macro")
+            if isinstance((grp := cons.get(axis)), dict)
+        }
+        if cons
+        else None
+    )
     facts = {
         "latest": {
             "VIX": vix,
             "HY_OAS_bp": hy,
             "Y10_pct": y10,
-            "MOVE": move,
+            "MOVE": move_int,
             "recession_prob_pct": rec_prob,
+            "vix_term": ("升水" if slope <= 0 else "倒挂") if slope is not None else None,
+            "spy_gamma": ("负 Gamma" if gex < 0 else "正 Gamma") if gex is not None else None,
         },
-        "consensus": cons,
+        "consensus": stable_cons,
         "ai_cycle": ai_cycle,
         "scenarios": [
             {
@@ -446,10 +473,7 @@ def _build_summary_inputs(
             }
             for s in scenarios
         ],
-        "alerts": [
-            {"title": a.get("title"), "text": a.get("text"), "warn": bool(a.get("topics"))}
-            for a in alerts
-        ],
+        "alerts": [{"title": a.get("title"), "warn": bool(a.get("topics"))} for a in alerts],
     }
     return sections, facts
 

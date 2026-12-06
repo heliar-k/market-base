@@ -213,6 +213,34 @@ def test_cache_corrupt_falls_back_to_http(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert mocked.call_count == 1  # 坏缓存当 miss，走 HTTP
 
 
+def test_cache_hit_prunes_stale_and_expires_old_entry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """缓存命中时顺手清理超过 TTL 的旧条目；当前条目自身超 TTL 则重新调 API。"""
+    import os
+    import time
+
+    import src.llm as llm_mod
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-test")
+    monkeypatch.setattr(llm_mod, "ROOT", tmp_path)
+    p = _payload()
+    with _post(_ok_content()) as mocked:
+        assert generate_narrative("rates", p, "hint") is not None
+        assert mocked.call_count == 1
+        old = llm_mod._cache_path("rates", p, "other-hint")
+        old.write_text('{"sections": []}')
+        stale_ts = time.time() - 10 * 86400
+        os.utime(old, (stale_ts, stale_ts))
+        assert generate_narrative("rates", p, "hint") is not None
+        assert mocked.call_count == 1
+        assert not old.exists()
+        cur = llm_mod._cache_path("rates", p, "hint")
+        os.utime(cur, (stale_ts, stale_ts))
+        assert generate_narrative("rates", p, "hint") is not None
+        assert mocked.call_count == 2
+
+
 # ── CI 标记串两侧一致（改 Python 侧格式而忘改 CI 会静默失效报警）──────────
 
 

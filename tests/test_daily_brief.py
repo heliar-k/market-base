@@ -117,3 +117,82 @@ class TestEntry:
         assert out["generator"] == "rules-fallback"
         assert out["summary"]["headline"]
         assert len(out["summary"]["views"]) == 3
+
+    def test_summary_inputs_ignore_minor_intraday_jitter(self):
+        """盘中微小浮点波动（不跨整数档且不翻票）不应改变规则底稿与事实哈希。"""
+        s_base = {
+            "HY_OAS": _mk_series([348.1, 348.2]),
+            "Y10": _mk_series([4.25, 4.25]),
+            "VIX": _mk_series([21.6, 21.7]),
+        }
+        scens = [
+            {"title": "能源成本压力", "matched": True, "evidence": ["x"], "refute": "若油价回落"}
+        ]
+        cons1 = {
+            "market": {
+                "state": "分歧",
+                "n_on": 2,
+                "n_off": 3,
+                "n_present": 6,
+                "n_members": 6,
+                "members": [
+                    {
+                        "name": "波动率",
+                        "present": True,
+                        "vote": "on",
+                        "subs": [
+                            {"name": "VIX 水平", "value": 21.62},
+                            {"name": "VIX 期限斜率", "value": -0.82},
+                        ],
+                    },
+                    {
+                        "name": "期权结构",
+                        "present": True,
+                        "vote": "off",
+                        "subs": [{"name": "SPY net_gex", "value": -1.1}],
+                    },
+                ],
+            },
+            "macro": {
+                "state": "确认紧缩",
+                "n_on": 0,
+                "n_off": 3,
+                "n_present": 6,
+                "n_members": 6,
+                "members": [],
+            },
+        }
+        cons2 = {
+            **cons1,
+            "market": {
+                **cons1["market"],
+                "members": [
+                    {
+                        "name": "波动率",
+                        "present": True,
+                        "vote": "on",
+                        "subs": [
+                            {"name": "VIX 水平", "value": 22.38},
+                            {"name": "VIX 期限斜率", "value": -0.65},
+                        ],
+                    },
+                    {
+                        "name": "期权结构",
+                        "present": True,
+                        "vote": "off",
+                        "subs": [{"name": "SPY net_gex", "value": -1.4}],
+                    },
+                ],
+            },
+        }
+        a1 = [{"title": "原油-美股强负相关", "text": "相关性 = -0.27", "topics": ["assets"]}]
+        a2 = [{"title": "原油-美股强负相关", "text": "相关性 = -0.29", "topics": ["assets"]}]
+        pm1 = {"recession": {"prob": 0.421}}
+        pm2 = {"recession": {"prob": 0.424}}
+        sec1, f1 = db._build_summary_inputs(s_base, scens, a1, pm1, cons1, None, 90.12)
+        sec2, f2 = db._build_summary_inputs(s_base, scens, a2, pm2, cons2, None, 90.44)
+        assert sec1 == sec2
+        assert f1 == f2
+        assert f1["latest"]["VIX"] == 22
+        assert f1["latest"]["MOVE"] == 90
+        assert "subs" not in f1["consensus"]["market"]["members"][0]
