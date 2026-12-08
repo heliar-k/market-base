@@ -48,6 +48,12 @@ DATA_BASE = "https://data.sec.gov"
 
 OUT_DIR = ROOT / "data" / "insider"
 
+
+def _processed_path() -> Path:
+    """抽过但没产出行情的 accession 缓存路径；随 OUT_DIR 变化（测试会打猴子）。"""
+    return OUT_DIR / "_processed.json"
+
+
 # 交易代码 → 中文含义（P/S 为 open-market 信号）
 CODES = {
     "P": "买入",
@@ -149,6 +155,25 @@ def _existing_accessions(path: Path) -> set[str]:
     return set(df["accession"]) if "accession" in df.columns else set()
 
 
+def _load_processed() -> dict[str, list[str]]:
+    """已看过但没产出行情的 filing（衍生品/授予），记下来不重抽。
+
+    CSV 里只有「产出行」的 accession，没有行的 filing 永远不会进 CSV，
+    于是每轮都当新 filing 重抽一次——AAPL 的 25 条 RSU filing 已经连续
+    九轮被重抽（2026-12-08 实测：860 条待抽全部零行）。
+    """
+    path = _processed_path()
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _save_processed(done: dict[str, list[str]]) -> None:
+    path = _processed_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(done, separators=(",", ":")), encoding="utf-8")
+
+
 def _fetch_filing(args: tuple[str, str, str]) -> list[dict]:
     """单条 filing 的 ownership 行；取不到或解析失败就记一条告警并返回空。
 
@@ -179,6 +204,7 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
     cutoff = datetime.now() - timedelta(days=days)
     result: dict[str, tuple[int, int]] = {}
     failed: list[str] = []
+    processed = _load_processed()
     for sc in STOCKS:
         ticker = sc.yf_ticker or sc.name
         if symbols and sc.name not in symbols and ticker not in symbols:
@@ -188,13 +214,18 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
             logger.info("%s: EDGAR 无 CIK（非美股），跳过", sc.name)
             continue
         path = OUT_DIR / f"{sc.name}.csv"
-        seen = _existing_accessions(path)
+        seen = _existing_accessions(path) | set(processed.get(sc.name, []))
         try:
-            new, skipped = _fetch_symbol(sc.name, cik, path, seen, cutoff)
+            new, skipped, fetched = _fetch_symbol(sc.name, cik, path, seen, cutoff)
         except Exception as e:  # noqa: BLE001 —— 单标的失败记录后继续
             logger.error("%s: 抓取失败，跳过（%s）", sc.name, e)
             failed.append(sc.name)
             continue
+        # 抽过的 accession 无论有没有产出行都记下，下轮不再重抽
+        done = sorted(set(processed.get(sc.name, [])) | fetched)
+        if done != processed.get(sc.name, []):
+            processed[sc.name] = done
+            _save_processed(processed)
         result[sc.name] = (new, skipped)
     if failed:
         raise RuntimeError("以下标的抓取失败：" + "、".join(failed))
@@ -203,8 +234,8 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
 
 def _fetch_symbol(
     name: str, cik: str, path: Path, seen: set[str], cutoff: datetime
-) -> tuple[int, int]:
-    """单个标的：拉 filing 列表 → 并发抓明细 → 写盘。返回 (新增行, 已有条数)。"""
+) -> tuple[int, int, set[str]]:
+    """单个标的：拉 filing 列表 → 并发抓明细 → 写盘。返回 (新增行, 已有条数, 抽过的 accession)。"""
     new = skipped = 0
     rows: list[dict] = []
     recent = _recent_form4(cik, cutoff)
@@ -244,7 +275,7 @@ def _fetch_symbol(
         )
         new = len(df)
     logger.info("%s: 新增 %d 行（已有 %d）", name, new, skipped)
-    return new, skipped
+    return new, skipped, {acc for acc, _ in todo}
 
 
 def _summary(path: Path, days: int = 90) -> str:

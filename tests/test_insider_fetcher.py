@@ -149,3 +149,31 @@ def test_fetch_filing_isolates_index_lookup_errors(monkeypatch):
 
     monkeypatch.setattr(insider_fetcher, "_ownership_xml_url", boom)
     assert insider_fetcher._fetch_filing(("320193", "0000320193-25-000002", "2025-01-01")) == []
+
+
+def test_zero_row_filing_is_not_refetched(tmp_path, monkeypatch):
+    """只有衍生品表的 filing 不产出行，但必须记进 _processed.json。
+
+    否则它永远不会进 CSV，每轮都当新 filing 重抽：AAPL 那 25 条 RSU filing
+    连续九轮被重抽，860 条待抽全部零行就是这么来的。
+    """
+    monkeypatch.setattr(insider_fetcher, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(insider_fetcher, "fetch_cik_map", lambda: {"AAPL": "320193"})
+    monkeypatch.setattr(
+        insider_fetcher, "_recent_form4", lambda cik, cutoff: [("acc-deriv", "2026-01-10")]
+    )
+    monkeypatch.setattr(insider_fetcher, "_ownership_xml_url", lambda cik, acc: "https://x/a.xml")
+
+    calls = []
+
+    def fake_get(url):
+        calls.append(url)
+        return b"<ownershipDocument><derivativeTransaction/></ownershipDocument>"
+
+    monkeypatch.setattr(insider_fetcher, "_get", fake_get)
+
+    assert insider_fetcher.fetch_insider(["AAPL"])["AAPL"] == (0, 0)
+    assert len(calls) == 1
+    # 第二轮：该 accession 已记录，不再请求 XML
+    assert insider_fetcher.fetch_insider(["AAPL"])["AAPL"] == (0, 1)
+    assert len(calls) == 1
