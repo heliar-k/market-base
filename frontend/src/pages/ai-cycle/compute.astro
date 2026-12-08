@@ -117,6 +117,24 @@ async function load() {
   }
   const fwdHost = document.getElementById('sec-forward');
   const fwdGpus = fwd.gpus || [];
+  // 抓取器每日落的 Kalshi 状态：state=no_active 说明合约集体结算，CSV 停在最后有效日
+  const fwdStatus = fwd.status || {};
+  const fwdStale = fwdStatus.state === 'no_active';
+  const staleDays = (() => {
+    if (!s.kalshi || !d.as_of) return 0;
+    const gap = (new Date(d.as_of) - new Date(s.kalshi)) / 86400000;
+    return Number.isFinite(gap) ? Math.max(0, Math.round(gap)) : 0;
+  })();
+  if (fwdGpus.length && (fwdStale || staleDays >= 2)) {
+    const staleCard = R.secCard();
+    const checked = fwdStatus.last_checked ? `（${fwdStatus.last_checked} 复查仍为 0 档）` : '';
+    staleCard.appendChild(R.secNote(
+      fwdStale
+        ? `Kalshi 算力合约已集体结算${checked}，本段曲线是 ${s.kalshi} 的市场定价，不是当前报价；重新挂牌后每日抓取会自动接上。`
+        : `Kalshi 快照停在 ${s.kalshi}，比其它源落后 ${staleDays} 天，远端曲线可能已不是当前报价。`
+    ));
+    fwdHost.appendChild(staleCard);
+  }
   if (!fwdGpus.length) {
     const empty = R.secCard();
     empty.appendChild(R.secNote('暂无 Kalshi 算力远期合约快照，运行 ./bin/fetch_compute -s kalshi 拉取。'));

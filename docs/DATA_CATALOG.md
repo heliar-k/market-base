@@ -170,6 +170,7 @@ CFO 使用 `NetCashProvidedByUsedInOperatingActivities`，AMZN Capex 使用
 - **Vast.ai 接口单次最多回 64 条**（`limit` 参数无效），查询时带 `rentable=true`，按价格升序取最便宜一屏作为「现货地板」样本；`p90` 只代表这一屏，样本偏小时 `p90` 与 `max` 接近。
 - **Azure 返回同 SKU 的 Spot / Low Priority / Windows 计量**，`_azure_hourly()` 只取 Linux on-demand 基础档。
 - Kalshi 只保留 `status=active` 的档位；已结算月份不入快照，否则按最近到期取数会落到过去的合约上。
+- Kalshi 算力合约于 2026-12-07 集体结算（三个 series 的档位全变 `finalized`，`markets?status=open` 返回空）。抓取器此时只记 warning 并保留上次快照，不把其余四源拖成失败；远期段会在页面上标出快照已过期，`data_freshness` 的 4 天预算过期后照常标红。重新挂牌后每日抓取自动接上。
 - Kalshi 的 `yes_price` 取 YES 买卖价中值；盘口空时用最后一笔成交；两者都没有的档位直接丢弃，不写 0。
 - 四个报价文件都按日期整段替换：当天重跑时已消失的键会一并删除（不然会留下前一次运行的阶殇）。
 - Kalshi 合约以 Ornn 指数结算，与 `ornn_index.csv` 同口径，可直接对照。

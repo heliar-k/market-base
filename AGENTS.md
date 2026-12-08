@@ -191,7 +191,7 @@ market-base/
 │   ├── compute/ornn_index.csv          ← Ornn 算力指数逐日现货（宽表 7 卡，观测日 upsert）
 │   ├── compute/quotes.csv              ← Vast.ai 撮合盘口分布（每日快照）
 │   ├── compute/market_weekly.csv       ← GetDeploying 周频算力中位（billing_type 原样）
-│   ├── compute/forward_curve.csv       ← Kalshi 算力合约行权价阶梯（仅 status=active）
+│   ├── compute/forward_curve.csv       ← Kalshi 算力合约行权价阶梯（仅 status=active；合约集体结算时保留旧快照）
 │   ├── compute/list_prices.csv         ← AWS / Azure GPU 挂牌价（每卡每小时）
 │   ├── notes/{filename}.md             ← 伴读抽屉「存笔记」（个人内容，已在 .gitignore）
 │   └── cache/{SYMBOL}_indicators.parquet ← 指标缓存（派生产物，mtime 失效）

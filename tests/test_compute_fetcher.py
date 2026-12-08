@@ -1,5 +1,7 @@
 """compute_fetcher 纯函数测试：Azure 计量、Kalshi 阶梯、Vast 供给方、Ornn 缺列、GetDeploying 键。"""
 
+import json
+
 import pandas as pd
 import pytest
 
@@ -116,6 +118,31 @@ def test_kalshi_rows_fall_back_to_last_price_without_quotes():
         [_kalshi_event("KXH100MS-26DEC", [market])], pd.Timestamp("2026-12-06").date(), "H100"
     )
     assert rows[0]["yes_price"] == pytest.approx(0.35)
+
+
+def test_fetch_kalshi_keeps_snapshot_when_all_contracts_settled(tmp_path, monkeypatch):
+    """全部合约已 settled（events 仍在、档位全 finalized）时不能当抓取失败报错。"""
+    settled = {
+        "status": "finalized",
+        "close_time": "2026-12-07T22:14:29Z",
+        "floor_strike": 2.5,
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "last_price_dollars": "0.0",
+        "open_interest_fp": "0.0",
+    }
+    monkeypatch.setattr(
+        compute_fetcher,
+        "_request",
+        lambda *a, **k: _StubResponse({"events": [_kalshi_event("KXH100MS-26DEC", [settled])]}),
+    )
+    monkeypatch.setattr(compute_fetcher, "FORWARD_PATH", tmp_path / "forward.csv")
+    monkeypatch.setattr(compute_fetcher, "KALSHI_STATUS_PATH", tmp_path / "kalshi_status.json")
+
+    assert compute_fetcher.fetch_kalshi(pd.Timestamp("2026-12-08").date()) == 0
+    assert not (tmp_path / "forward.csv").exists()
+    status = json.loads((tmp_path / "kalshi_status.json").read_text(encoding="utf-8"))
+    assert status == {"last_checked": "2026-12-08", "active_strikes": 0, "state": "no_active"}
 
 
 def test_kalshi_rows_skip_strike_without_any_quote():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -175,13 +176,32 @@ def _forward_regime_label(spread_pct: float | None) -> str:
     return "平坦"
 
 
+def _read_kalshi_status(path: Path) -> dict[str, object] | None:
+    """抓取器每次运行后落的 Kalshi 状态；缺失（如旧数据目录）返回 None。"""
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _build_forward(
-    forward_df: pd.DataFrame, spot_map: dict[str, float | None]
+    forward_df: pd.DataFrame,
+    spot_map: dict[str, float | None],
+    kalshi_status: dict[str, object] | None = None,
 ) -> dict[str, object]:
+    status = {
+        "state": (kalshi_status or {}).get("state") or "unknown",
+        "last_checked": (kalshi_status or {}).get("last_checked"),
+        "active_strikes": (kalshi_status or {}).get("active_strikes"),
+    }
     if forward_df.empty:
         return {
             "as_of": None,
             "gpus": [],
+            "status": status,
             "term_structure": {},
             "regimes": {},
             "ladders": {},
@@ -331,6 +351,7 @@ def _build_forward(
     return {
         "as_of": latest_day,
         "gpus": [g for g in FORWARD_GPUS if g in term_structure],
+        "status": status,
         "term_structure": term_structure,
         "regimes": regimes,
         "ladders": ladders,
@@ -670,7 +691,9 @@ def generate_compute_overview(root: Path = ROOT) -> dict[str, object]:
     list_df = _read_plain(base / "list_prices.csv")
 
     spot = _build_spot(ornn_df)
-    forward = _build_forward(forward_df, spot["latest_map"])
+    forward = _build_forward(
+        forward_df, spot["latest_map"], _read_kalshi_status(base / "kalshi_status.json")
+    )
     ladder = _build_ladder(quotes_df, weekly_df, list_df, spot["latest_map"])
     weekly = _build_weekly(weekly_df)
     judgments = _build_judgments(spot, forward, ladder, weekly)

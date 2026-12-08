@@ -87,10 +87,42 @@ def test_empty_directory_degrades_cleanly(tmp_path: Path) -> None:
     assert result["kpis"]["h100_spot"]["value"] is None
     assert result["kpis"]["forward_regime"]["label"] == "数据不足"
     assert result["forward"]["gpus"] == []
+    assert result["forward"]["status"]["state"] == "unknown"
     assert result["weekly"]["gpus"] == []
     assert result["ladder"]["rows"] == []
     assert result["spot"]["ratio_latest"] == {}
     assert len(result["judgments"]) == 3
+
+
+def test_kalshi_status_propagates_no_active(tmp_path: Path) -> None:
+    """合约集体结算后 status 要下发到前端，页面才能说清曲线是旧快照。"""
+    base = tmp_path / "data" / "compute"
+    _write_csv(
+        base / "forward_curve.csv",
+        [
+            {
+                "date": "2026-12-06",
+                "gpu": "H100",
+                "contract_month": "2027-01-01",
+                "expiry": "2027-01-31",
+                "strike": 2.5,
+                "yes_price": 0.6,
+                "open_interest": 100.0,
+            }
+        ],
+    )
+    (base / "kalshi_status.json").write_text(
+        '{"last_checked": "2026-12-08", "active_strikes": 0, "state": "no_active"}\n',
+        encoding="utf-8",
+    )
+    out = generate_compute_overview(tmp_path)
+    assert out["forward"]["status"] == {
+        "state": "no_active",
+        "last_checked": "2026-12-08",
+        "active_strikes": 0,
+    }
+    # 停更也要继续用旧快照出曲线，不能清空
+    assert out["forward"]["as_of"] == "2026-12-06"
 
 
 def test_zero_h100_does_not_emit_infinity_in_json(tmp_path: Path) -> None:

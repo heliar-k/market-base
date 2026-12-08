@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import time
 from datetime import date, datetime
@@ -51,6 +52,9 @@ ORNN_PATH = DATA_DIR / "ornn_index.csv"
 QUOTES_PATH = DATA_DIR / "quotes.csv"
 WEEKLY_PATH = DATA_DIR / "market_weekly.csv"
 FORWARD_PATH = DATA_DIR / "forward_curve.csv"
+# 每次抓取后记录 Kalshi 是否有在交易档位：合约集体结算时 CSV 会停更，
+# 只看 CSV 分不清「源停摆」与「今天没跑」，分析层靠它把原因说清
+KALSHI_STATUS_PATH = DATA_DIR / "kalshi_status.json"
 LIST_PATH = DATA_DIR / "list_prices.csv"
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) market-base"}
@@ -380,8 +384,28 @@ def _kalshi_rows(events: list[dict], day: date, gpu: str) -> list[dict]:
     return rows
 
 
+def _write_kalshi_status(day: date, active_strikes: int) -> None:
+    """每次抓取后落一次：0 档位说明合约已集体结算，非抓取失败。"""
+    KALSHI_STATUS_PATH.write_text(
+        json.dumps(
+            {
+                "last_checked": day.isoformat(),
+                "active_strikes": active_strikes,
+                "state": "live" if active_strikes > 0 else "no_active",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
 def fetch_kalshi(day: date) -> int:
-    """Kalshi 算力合约行权价阶梯；隐含远期价在分析层由阶梯积分得出。"""
+    """Kalshi 算力合约行权价阶梯；隐含远期价在分析层由阶梯积分得出。
+
+    合约已全部结算时 events 仍会返回（全部 finalized），此时没有可入库的档位：
+    保留上次快照并返回 0，让 data_freshness 去报过期，不要把整批源一起标红。
+    """
     rows: list[dict] = []
     for series, gpu in KALSHI_SERIES.items():
         payload = _payload(
@@ -394,9 +418,12 @@ def fetch_kalshi(day: date) -> int:
         )
         rows.extend(_kalshi_rows(payload["events"], day, gpu))
     if not rows:
-        raise ValueError("Kalshi 未返回任何在交易的行权价档位")
+        logger.warning("Kalshi 无在交易档位（合约已全部结算），保留上次快照：%s", FORWARD_PATH)
+        _write_kalshi_status(day, 0)
+        return 0
     frame = pd.DataFrame(rows)
     _write_snapshot(FORWARD_PATH, frame, ["date", "gpu", "expiry", "strike"])
+    _write_kalshi_status(day, len(rows))
     months = frame.groupby("gpu")["contract_month"].nunique().to_dict()
     logger.info("Kalshi 阶梯 → %s：%d 行，合约月份 %s", FORWARD_PATH, len(frame), months)
     return len(frame)
