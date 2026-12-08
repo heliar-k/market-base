@@ -167,6 +167,7 @@ def test_get_retries_transient_5xx_then_succeeds(monkeypatch):
 
     monkeypatch.setattr(sec_fetcher._SESSION, "get", fake_get)
     monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    monkeypatch.setattr(sec_fetcher, "RETRY_BACKOFF", (0.0, 0.0, 0.0))
     assert sec_fetcher._get("https://www.sec.gov/x") == b"ok"
     assert len(calls) == 3
 
@@ -184,6 +185,7 @@ def test_get_raises_after_exhausting_retries(monkeypatch):
         sec_fetcher._SESSION, "get", lambda url, timeout=30: calls.append(1) or _Resp()
     )
     monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    monkeypatch.setattr(sec_fetcher, "RETRY_BACKOFF", (0.0, 0.0, 0.0))
     with pytest.raises(sec_fetcher.requests.HTTPError):
         sec_fetcher._get("https://www.sec.gov/x")
     assert len(calls) == sec_fetcher.RETRIES
@@ -204,6 +206,7 @@ def test_get_does_not_retry_4xx(monkeypatch):
         sec_fetcher._SESSION, "get", lambda url, timeout=30: calls.append(1) or _Resp()
     )
     monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    monkeypatch.setattr(sec_fetcher, "RETRY_BACKOFF", (0.0, 0.0, 0.0))
     with pytest.raises(sec_fetcher.requests.HTTPError):
         sec_fetcher._get("https://www.sec.gov/x")
     assert len(calls) == 1

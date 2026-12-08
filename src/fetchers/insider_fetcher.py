@@ -169,10 +169,16 @@ def _fetch_filing(args: tuple[str, str, str]) -> list[dict]:
 
 
 def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str, tuple[int, int]]:
-    """拉取内部人交易（accession 去重增量）。symbols=None 用配置全部股票。"""
+    """拉取内部人交易（accession 去重增量）。symbols=None 用配置全部股票。
+
+    逐标的写盘、逐标的容错：EDGAR 域名偶发 DNS 解析失败或整段超时，
+    一个标的拉不到不影响其他标的已写入的数据；失败的标的收在末尾一并抛出，
+    让任务整体标红但不让整轮白跑。
+    """
     cik_map = fetch_cik_map()
     cutoff = datetime.now() - timedelta(days=days)
     result: dict[str, tuple[int, int]] = {}
+    failed: list[str] = []
     for sc in STOCKS:
         ticker = sc.yf_ticker or sc.name
         if symbols and sc.name not in symbols and ticker not in symbols:
@@ -183,47 +189,62 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
             continue
         path = OUT_DIR / f"{sc.name}.csv"
         seen = _existing_accessions(path)
-        new = skipped = 0
-        rows: list[dict] = []
-        recent = _recent_form4(cik, cutoff)
-        todo = [(acc, fdate) for acc, fdate in recent if acc not in seen]
-        skipped = len(recent) - len(todo)
-        # 逐标的报进度：EDGAR 单请求可能卡到几十秒，没有这行日志就看不出是在跑还是卡住
-        logger.info("%s: 待抓 %d 条 filing", sc.name, len(todo))
-        # 并发只用来掩盖 RTT，速率由 sec_fetcher._pace() 全局控制在 DELAY 间隔；
-        # pool.map 保序，行的顺序与串行时一致
-        if todo:
-            with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-                parsed_list = list(pool.map(_fetch_filing, [(cik, acc, fd) for acc, fd in todo]))
-            for (acc, fdate), parsed in zip(todo, parsed_list, strict=True):
-                for row in parsed:
-                    row.update({"filing_date": fdate, "accession": acc})
-                rows.extend(parsed)
-        if rows:
-            df = pd.DataFrame(rows)[
-                [
-                    "filing_date",
-                    "transaction_date",
-                    "insider_name",
-                    "title",
-                    "code",
-                    "shares",
-                    "price",
-                    "value",
-                    "shares_after",
-                    "accession",
-                ]
-            ]
-            upsert_rows(
-                path,
-                df,
-                subset=["accession"],
-                sort_by=["filing_date", "transaction_date"],
-            )
-            new = len(df)
-        logger.info("%s: 新增 %d 行（已有 %d）", sc.name, new, skipped)
+        try:
+            new, skipped = _fetch_symbol(sc.name, cik, path, seen, cutoff)
+        except Exception as e:  # noqa: BLE001 —— 单标的失败记录后继续
+            logger.error("%s: 抓取失败，跳过（%s）", sc.name, e)
+            failed.append(sc.name)
+            continue
         result[sc.name] = (new, skipped)
+    if failed:
+        raise RuntimeError("以下标的抓取失败：" + "、".join(failed))
     return result
+
+
+def _fetch_symbol(
+    name: str, cik: str, path: Path, seen: set[str], cutoff: datetime
+) -> tuple[int, int]:
+    """单个标的：拉 filing 列表 → 并发抓明细 → 写盘。返回 (新增行, 已有条数)。"""
+    new = skipped = 0
+    rows: list[dict] = []
+    recent = _recent_form4(cik, cutoff)
+    todo = [(acc, fdate) for acc, fdate in recent if acc not in seen]
+    skipped = len(recent) - len(todo)
+    # 逐标的报进度：EDGAR 单请求可能卡到几十秒，没有这行日志就看不出是在跑还是卡住
+    logger.info("%s: 待抓 %d 条 filing", name, len(todo))
+    # 并发只用来掩盖 RTT，速率由 sec_fetcher._pace() 全局控制在 DELAY 间隔；
+    # pool.map 保序，行的顺序与串行时一致
+    if todo:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            parsed_list = list(pool.map(_fetch_filing, [(cik, acc, fd) for acc, fd in todo]))
+        for (acc, fdate), parsed in zip(todo, parsed_list, strict=True):
+            for row in parsed:
+                row.update({"filing_date": fdate, "accession": acc})
+            rows.extend(parsed)
+    if rows:
+        df = pd.DataFrame(rows)[
+            [
+                "filing_date",
+                "transaction_date",
+                "insider_name",
+                "title",
+                "code",
+                "shares",
+                "price",
+                "value",
+                "shares_after",
+                "accession",
+            ]
+        ]
+        upsert_rows(
+            path,
+            df,
+            subset=["accession"],
+            sort_by=["filing_date", "transaction_date"],
+        )
+        new = len(df)
+    logger.info("%s: 新增 %d 行（已有 %d）", name, new, skipped)
+    return new, skipped
 
 
 def _summary(path: Path, days: int = 90) -> str:

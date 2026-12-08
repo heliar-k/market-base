@@ -47,8 +47,11 @@ DATA_BASE = "https://data.sec.gov"
 HEADERS = {"User-Agent": "MarketBase Research marketbase@example.com"}
 DELAY = 0.3  # 全局最小请求间隔（秒），≈3.3 req/s，SEC 限 10 req/s
 # EDGAR 偶发 502/504 与限流 429：退避重试，避免单次抖动丢一天数据
-RETRIES = 3
+RETRIES = 4
 RETRY_STATUS = {429, 500, 502, 503, 504}
+# 退避秒数：DNS 抖动与 Akamai 限流都持续几百毫秒到几秒，
+# 用 DELAY*attempt（0.3/0.6s）重试跟立即重试没区别，2026-12-08 就这样丢过一整轮。
+RETRY_BACKOFF = (1.0, 3.0, 8.0)
 # (连接, 读取) 超时。Akamai 会静默断开空闲的 keep-alive 连接，客户端不知情
 # 地往上写就卡到读超时；读取超时压到 20s，卡顿代价不至于放大。
 TIMEOUTS = (10, 30)
@@ -126,6 +129,7 @@ def _get(url: str) -> str | bytes:
     sess = _thread_session()
     for attempt in range(1, RETRIES + 1):
         _pace()
+        backoff = RETRY_BACKOFF[min(attempt, len(RETRY_BACKOFF)) - 1]
         try:
             r = sess.get(url, timeout=TIMEOUTS)
         except requests.Timeout:
@@ -134,7 +138,7 @@ def _get(url: str) -> str | bytes:
             logger.warning("EDGAR %s 超时，丢弃连接后第 %d 次重试", url, attempt)
             sess.close()  # 丢掉可能已失效的 keep-alive 连接
             sess = _thread_session()
-            time.sleep(DELAY * attempt)
+            time.sleep(backoff)
             continue
         except requests.RequestException as e:
             if attempt == RETRIES:
@@ -144,11 +148,11 @@ def _get(url: str) -> str | bytes:
             logger.warning("EDGAR %s 请求失败（%s），第 %d 次重试", url, type(e).__name__, attempt)
             sess.close()
             sess = _thread_session()
-            time.sleep(DELAY * attempt)
+            time.sleep(backoff)
             continue
         if r.status_code in RETRY_STATUS and attempt < RETRIES:
             logger.warning("EDGAR %s → %s，第 %d 次重试", url, r.status_code, attempt)
-            time.sleep(DELAY * attempt)
+            time.sleep(backoff)
             continue
         r.raise_for_status()
         return r.content
