@@ -9,12 +9,23 @@ import Section from '../../components/Section.astro';
   <Section id="cloud-disclosure" title="云收入与资本开支增速" sub="SEC 与公司正式披露 · 季度" />
   <Section id="hardware" title="半导体与服务器供应链" sub="存货与营收同比 · 季度" />
   <Section id="market" title="市场确认" sub="NDX 距峰值回撤 · 月线确认" />
+  <Section id="sub-pages" title="专题子页">
+    <div class="link-grid" id="ai-links">
+      <a class="link-card" href="/ai-cycle/compute.html">
+        <span class="icon">🖥️</span>
+        <div>
+          <div class="t">GPU 算力价格与远期预期</div>
+          <div class="d" id="compute-sub-desc">Ornn 现货指数、Kalshi 远期曲线、Vast 撮合盘口与云挂牌价对照</div>
+        </div>
+      </a>
+    </div>
+  </Section>
   <div class="re-foot-page" slot="foot" id="re-foot"></div>
 
 <script is:inline>
 document.getElementById('page-toc').innerHTML = [
   ['周期状态', 'stage'], ['资本开支与现金流', 'cloud'], ['云收入增速', 'cloud-disclosure'],
-  ['供应链', 'hardware'], ['市场确认', 'market'],
+  ['供应链', 'hardware'], ['市场确认', 'market'], ['专题子页', 'sub-pages'],
 ].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
 
 const STATUS = {
@@ -26,9 +37,30 @@ const STATUS = {
 const money = v => v == null ? '—' : `$${R.num(v, 2)}B`;
 
 async function load() {
-  const d = await R.get('/api/ai-cycle');
+  const [d, compute] = await Promise.all([
+    R.get('/api/ai-cycle'),
+    R.getOpt('/api/compute/overview'),
+  ]);
   const ndx = d.ndx || {};
   R.setAsOf([['财报', d.financial_as_of], ['资产', ndx.as_of]]);
+
+  // 子页入口顺带透出高频算力摘要，缺失时保留默认描述
+  if (compute && compute.kpis) {
+    const h = compute.kpis.h100_spot || {};
+    const g = compute.kpis.gen_spread || {};
+    const f = compute.kpis.forward_regime || {};
+    const parts = [];
+    if (h.value != null) parts.push(`H100 现货 $${R.num(h.value, 2)}`);
+    if (g.b200_h100 != null) parts.push(`B200/H100 ${R.num(g.b200_h100, 2)}x`);
+    if (f.label && f.label !== '数据不足') {
+      const sp = f.spread_pct == null ? '' : `（${f.spread_pct >= 0 ? '+' : ''}${R.num(f.spread_pct, 1)}%）`;
+      parts.push(`远期 ${f.label}${sp}`);
+    }
+    const descEl = document.getElementById('compute-sub-desc');
+    if (descEl && parts.length) {
+      descEl.textContent = `${parts.join(' · ')} — 点击进入完整曲线与四口径对照`;
+    }
+  }
 
   // 周期状态与逐信号依据
   const layers = d.layers || [];

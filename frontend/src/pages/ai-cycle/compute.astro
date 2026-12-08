@@ -1,0 +1,599 @@
+---
+import TopicLayout from '../../layouts/TopicLayout.astro';
+import Section from '../../components/Section.astro';
+---
+<TopicLayout title="GPU 算力价格与远期预期">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-overview" title="结论与关键指标" sub="Ornn 现货 · 代际比值 · Kalshi 远期 · 云挂牌倍数" />
+  <Section id="sec-forward" title="远期预期：Kalshi 期限曲线与概率阶梯" sub="月度算力合约 · 按 Ornn 指数结算">
+    <span slot="head" id="fwd-badge"></span>
+  </Section>
+  <Section id="sec-spot" title="近期趋势：Ornn 现货与代际切换" sub="日频标准化成交指数 · USD/GPU-hour" />
+  <Section id="sec-ladder" title="定价权与供给压力：四口径价梯对照" sub="Vast 撮合 · Ornn 现货 · GetDeploying 厂商 · AWS/Azure 官方挂牌" />
+  <Section id="sec-weekly" title="一年长周期：GetDeploying 按需与长约走势" sub="周频厂商中位 · 12 月期长约折价" />
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结论概览', 'sec-overview'],
+  ['远期预期', 'sec-forward'],
+  ['现货与代际', 'sec-spot'],
+  ['四口径价梯', 'sec-ladder'],
+  ['长周期周频', 'sec-weekly'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+const LINE_W = 2;
+const SUB_LINE_W = 1.5;
+const REF_LINE_W = 1;
+
+const usd = v => (v == null ? '—' : `$${R.num(v, 2)}`);
+const mult = v => (v == null ? '—' : `${R.num(v, 2)}x`);
+const pctSigned = v => (v == null ? '—' : `${v >= 0 ? '+' : ''}${R.num(v, 1)}%`);
+const REGIME_TEXT = {
+  Contango: 'Contango（升水）',
+  Backwardation: 'Backwardation（贴水）',
+  平坦: '平坦',
+  数据不足: '数据不足',
+};
+
+function regimeCls(label) {
+  if (label === 'Contango') return 'term-badge contango';
+  if (label === 'Backwardation') return 'term-badge backwardation';
+  return 're-badge';
+}
+
+function sliceByDays(pairs, days) {
+  if (!pairs || !pairs.length || !days) return pairs || [];
+  const last = new Date(pairs[pairs.length - 1][0]);
+  const cutoff = new Date(last.getTime() - days * 86400000).toISOString().slice(0, 10);
+  return pairs.filter(p => p[0] >= cutoff);
+}
+
+async function load() {
+  const d = await R.get('/api/compute/overview');
+  const s = d.as_of_sources || {};
+  R.setAsOf([
+    ['Ornn', s.ornn, 'data/compute/ornn_index.csv'],
+    ['Kalshi', s.kalshi, 'data/compute/forward_curve.csv'],
+    ['Vast', s.vast, 'data/compute/quotes.csv'],
+    ['GetDeploying', s.weekly, 'data/compute/market_weekly.csv']
+  ]);
+
+  const kpis = d.kpis || {};
+  const h100 = kpis.h100_spot || {};
+  const gen = kpis.gen_spread || {};
+  const fwdKpi = kpis.forward_regime || {};
+  const listKpi = kpis.list_multiple || {};
+
+  // ── 1. 结论层：四 KPI 卡 + 三格研判 ──
+  const ovHost = document.getElementById('sec-overview');
+  const ovCard = R.secCard();
+  const fwdSpreadTxt = fwdKpi.spread_pct == null ? '' : `${pctSigned(fwdKpi.spread_pct)} · `;
+  ovCard.appendChild(R.cards([
+    {
+      label: 'H100 现货指数',
+      value: usd(h100.value),
+      sub: `5 日 ${R.chgSpan(h100.chg_5d_pct)} · 30 日 ${R.chgSpan(h100.chg_30d_pct)}`,
+      accent: true,
+    },
+    {
+      label: 'B200 / H100 代际比',
+      value: mult(gen.b200_h100),
+      sub: `30 日 ${R.chgSpan(gen.b200_h100_30d_chg)} · B300/H100 ${mult(gen.b300_h100)}`,
+    },
+    {
+      label: 'H100 远期期限结构',
+      value: REGIME_TEXT[fwdKpi.label] || fwdKpi.label || '数据不足',
+      vcolor: fwdKpi.label === 'Contango' ? 'var(--up)' : fwdKpi.label === 'Backwardation' ? 'var(--down)' : undefined,
+      sub: fwdKpi.mid_far_avg != null
+        ? `${fwdSpreadTxt}OI 加权远月 ${usd(fwdKpi.mid_far_avg)}（等权 ${usd(fwdKpi.far_eq_avg)}）`
+        : 'Kalshi 有效合约月不足',
+      cls: 're-card-wrap',
+    },
+    {
+      label: 'AWS 官方挂牌倍数',
+      value: mult(listKpi.aws_vs_ornn),
+      sub: listKpi.aws_list != null
+        ? `${R.esc(listKpi.aws_sku || 'AWS')} ${usd(listKpi.aws_list)} / Ornn ${usd(listKpi.ornn_spot)}`
+        : '挂牌价缺失',
+      cls: 're-card-wrap',
+    },
+  ]));
+  ovHost.appendChild(ovCard);
+  if ((d.judgments || []).length) {
+    ovHost.insertAdjacentHTML(
+      'beforeend',
+      R.genNote(d.generator) + R.judgeRow(d.judgments.map(j => [j.title, j.body]))
+    );
+  }
+
+  // ── 2. 远期预期：Kalshi 期限曲线 + 单月概率阶梯（.re-duo）──
+  const fwd = d.forward || {};
+  const fwdBadge = document.getElementById('fwd-badge');
+  if (fwdBadge && fwdKpi.label && fwdKpi.label !== '数据不足') {
+    fwdBadge.className = regimeCls(fwdKpi.label);
+    fwdBadge.textContent = `H100 ${REGIME_TEXT[fwdKpi.label] || fwdKpi.label}`;
+  }
+  const fwdHost = document.getElementById('sec-forward');
+  const fwdGpus = fwd.gpus || [];
+  if (!fwdGpus.length) {
+    const empty = R.secCard();
+    empty.appendChild(R.secNote('暂无 Kalshi 算力远期合约快照，运行 ./bin/fetch_compute -s kalshi 拉取。'));
+    fwdHost.appendChild(empty);
+  } else {
+    const duo = document.createElement('div');
+    duo.className = 're-duo';
+
+    // 左卡：隐含远期曲线
+    const leftCard = R.secCard();
+    leftCard.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <strong style="font-size:13px;">隐含远期曲线（50% 分位插值）</strong>
+      <div class="range-controls" id="fwd-curve-gpu"></div>
+    </div>
+    <div class="re-chart re-plain" id="chart-fwd-curve"></div>`;
+    leftCard.appendChild(R.secNote(
+      '每合约月先剔除零持仓占位档，再按持仓量加权做非增保序投影并取 50% 分位中点；水平虚线为当前 Ornn 现货价。保序平均偏差 > 0.15 或单档最大偏差 > 0.35 的稀疏月不画点，防坏报价扭曲曲线。远期升贴水按第 3 个月起全部有效月的 OI 加权均值判定。',
+      { fold: true }
+    ));
+
+    // 右卡：单月概率阶梯
+    const rightCard = R.secCard();
+    rightCard.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <strong style="font-size:13px;">单月行权价概率阶梯</strong>
+      <div class="range-controls" id="fwd-lad-gpu"></div>
+    </div>
+    <div class="range-controls" id="fwd-lad-month" style="justify-content:flex-start;flex-wrap:wrap;margin-left:0;margin-bottom:8px;"></div>
+    <div id="fwd-lad-meta" style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;"></div>
+    <div id="fwd-lad-rows"></div>`;
+    rightCard.appendChild(R.secNote(
+      '展示该合约月原始 YES 价格（市场隐含月均指数高于该行权价的概率）与各档持仓量（OI）；蓝色虚线标出当前 Ornn 现货位置。',
+      { fold: true }
+    ));
+
+    duo.appendChild(leftCard);
+    duo.appendChild(rightCard);
+    fwdHost.appendChild(duo);
+
+    let activeFwdGpu = fwdGpus[0];
+    let activeMonth = null;
+
+    function drawFwdCurve(gpu) {
+      const rows = (fwd.term_structure || {})[gpu] || [];
+      const spotVal = (fwd.spot_anchor || {})[gpu];
+      const months = rows.map(r => r.label);
+      const pts = rows.map(r => r.implied_median);
+      const byMonth = Object.fromEntries(rows.map(r => [r.label, r]));
+      R.mkChart('chart-fwd-curve', c => R.lineOption({
+        legend: { data: [`${gpu} 远期隐含中位`].concat(spotVal != null ? ['当前 Ornn 现货'] : []) },
+        tooltip: {
+          trigger: 'axis',
+          formatter(params) {
+            const p = params[0];
+            if (!p) return '';
+            const row = byMonth[p.axisValue] || {};
+            const valStr = row.implied_median != null
+              ? `$${R.num(row.implied_median, 2)}/卡·时（较现货 ${pctSigned(row.spot_diff_pct)}）`
+              : '盘口稀疏 / 单档偏差过高（暂略）';
+            return `${R.esc(gpu)} ${R.esc(row.label || p.axisValue)}（到期 ${R.esc(row.expiry || '—')}）<br/>` +
+              `隐含中位：${valStr}<br/>` +
+              `总持仓量：${R.num(row.open_interest, 0)} · 有效档位：${row.strikes_count || 0}（占位 ${row.placeholder_strikes || 0}）· 保序残差：${R.num(row.monotonicity_mae, 3)} / 最大 ${R.num(row.max_abs_err, 3)}`;
+          },
+        },
+        grid: { left: 10, right: 16, top: 36, bottom: 24 },
+        xAxis: { type: 'category', data: months },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: v => `$${R.num(v, 2)}` } },
+        series: [
+          {
+            name: `${gpu} 远期隐含中位`,
+            type: 'line',
+            data: pts,
+            connectNulls: false,
+            symbol: 'circle',
+            symbolSize: 6,
+            lineStyle: { width: LINE_W, color: c.blue },
+            itemStyle: { color: c.blue },
+          },
+          ...(spotVal != null ? [{
+            name: '当前 Ornn 现货',
+            type: 'line',
+            data: months.map(() => spotVal),
+            showSymbol: false,
+            lineStyle: { width: REF_LINE_W, type: 'dashed', color: c.orange },
+            itemStyle: { color: c.orange },
+          }] : []),
+        ],
+      }, c));
+    }
+
+    function renderLadder(gpu, monthKey) {
+      const gpuMap = (fwd.ladders || {})[gpu] || {};
+      const keys = Object.keys(gpuMap).sort();
+      if (!keys.length) return;
+      if (!monthKey || !gpuMap[monthKey]) monthKey = keys[0];
+      activeMonth = monthKey;
+
+      const mBar = document.getElementById('fwd-lad-month');
+      mBar.innerHTML = keys.map(k => {
+        const item = gpuMap[k];
+        const cls = k === monthKey ? 'range-btn active' : 'range-btn';
+        const mark = item.thin ? '·薄' : '';
+        return `<button class="${cls}" data-m="${R.esc(k)}">${R.esc(item.label.slice(2))}${mark}</button>`;
+      }).join('');
+      mBar.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => renderLadder(gpu, btn.dataset.m));
+      });
+
+      const lad = gpuMap[monthKey];
+      const spotVal = (fwd.spot_anchor || {})[gpu];
+      const meta = document.getElementById('fwd-lad-meta');
+      const medTxt = lad.thin
+        ? '<span style="color:var(--warning)">盘口单调性偏差较大，隐含中位暂略</span>'
+        : `隐含中位 <strong>${usd(lad.implied_median)}</strong>`;
+      meta.innerHTML = `${R.esc(gpu)} ${R.esc(lad.label)}（到期 ${R.esc(lad.expiry)}）· ${medTxt} · 总 OI ${R.num(lad.open_interest, 0)}`;
+
+      // 行权价降序排列，高价在上，现价横线插在上下两档之间
+      const strikes = [...(lad.strikes || [])].sort((a, b) => b.strike - a.strike);
+      const out = [];
+      let spotInserted = false;
+      strikes.forEach((st, idx) => {
+        const prev = strikes[idx - 1];
+        if (!spotInserted && spotVal != null && prev && prev.strike > spotVal && st.strike <= spotVal) {
+          out.push(`<div class="pm-spot"><span>当前 Ornn 现货 ${usd(spotVal)}</span><span>↑高于现价 / ↓低于现价</span></div>`);
+          spotInserted = true;
+        }
+        const pct = st.yes_price * 100;
+        const isZeroOi = Boolean(st.zero_oi || st.open_interest <= 0);
+        const fillCls = isZeroOi ? 'pm-odds-fill weak' : (st.yes_price >= 0.6 ? 'pm-odds-fill strong' : st.yes_price < 0.2 ? 'pm-odds-fill weak' : 'pm-odds-fill');
+        const rowStyle = isZeroOi ? ' style="opacity:0.45;" title="该档位持仓量为 0，未参与隐含中位计算"' : '';
+        const oiTxt = isZeroOi ? '无持仓' : `OI ${R.num(st.open_interest, 0)}`;
+        out.push(`<div class="pm-odds-row"${rowStyle}>
+          <span class="pm-odds-lab">&gt; $${R.num(st.strike, 2)}</span>
+          <div class="pm-odds-track"><div class="${fillCls}" style="width:${pct.toFixed(1)}%"></div></div>
+          <span class="pm-odds-pct">${pct.toFixed(1)}%</span>
+          <span class="pm-odds-chg" style="color:var(--text-dim)">${oiTxt}</span>
+        </div>`);
+      });
+      if (!spotInserted && spotVal != null) {
+        out.push(`<div class="pm-spot"><span>当前 Ornn 现货 ${usd(spotVal)}</span><span>位于已列出档位之外</span></div>`);
+      }
+      document.getElementById('fwd-lad-rows').innerHTML = out.join('');
+    }
+
+    function selectFwdGpu(gpu) {
+      activeFwdGpu = gpu;
+      ['fwd-curve-gpu', 'fwd-lad-gpu'].forEach(id => {
+        const bar = document.getElementById(id);
+        bar.innerHTML = fwdGpus.map(g => `<button class="range-btn${g === gpu ? ' active' : ''}" data-g="${R.esc(g)}">${R.esc(g)}</button>`).join('');
+        bar.querySelectorAll('button').forEach(btn => {
+          btn.addEventListener('click', () => selectFwdGpu(btn.dataset.g));
+        });
+      });
+      drawFwdCurve(gpu);
+      renderLadder(gpu, activeMonth);
+    }
+
+    selectFwdGpu(activeFwdGpu);
+  }
+
+  // ── 3. 近期趋势：Ornn 现货走势 + 代际比值（.re-duo）──
+  const spot = d.spot || {};
+  const spotHost = document.getElementById('sec-spot');
+  const spotSeries = spot.series || {};
+  if (!Object.keys(spotSeries).length) {
+    const empty = R.secCard();
+    empty.appendChild(R.secNote('暂无 Ornn 现货指数历史，运行 ./bin/fetch_compute -s ornn 拉取。'));
+    spotHost.appendChild(empty);
+  } else {
+    const duo = document.createElement('div');
+    duo.className = 're-duo';
+
+    const leftCard = R.secCard();
+    leftCard.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <strong style="font-size:13px;">Ornn 现货指数走势</strong>
+      <div class="range-controls" id="spot-range">
+        <button class="range-btn" data-d="30">30D</button>
+        <button class="range-btn active" data-d="90">90D</button>
+        <button class="range-btn" data-d="0">全部</button>
+      </div>
+    </div>
+    <div class="re-chart re-plain" id="chart-spot"></div>`;
+    leftCard.appendChild(R.secNote(
+      'Ornn Compute Price Index 免费档为 90 天滚动窗口，历史随每日抓取持续累积；RTX5090 与 RTXPRO6000 可通过图例开关显示。',
+      { fold: true }
+    ));
+
+    const rightCard = R.secCard();
+    rightCard.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+      <strong style="font-size:13px;">代际溢价比值（相对 H100）</strong>
+    </div>
+    <div class="re-chart re-plain" id="chart-ratios"></div>`;
+    rightCard.appendChild(R.secNote(
+      'H100 下行同时 B200/H100 比值走高，对应新旧卡替代切换；若价格与比值同步下行，指向跨代际需求降温。',
+      { fold: true }
+    ));
+
+    duo.appendChild(leftCard);
+    duo.appendChild(rightCard);
+    spotHost.appendChild(duo);
+
+    const primaryGpus = (spot.primary_gpus || []).filter(g => spotSeries[g]);
+    const secondaryGpus = (spot.secondary_gpus || []).filter(g => spotSeries[g]);
+    const allGpus = [...primaryGpus, ...secondaryGpus];
+    // 持久保存用户图例勾选，切换时间范围时不重置
+    const spotLegendSelected = {};
+    secondaryGpus.forEach(g => { spotLegendSelected[g] = false; });
+
+    function drawSpotCharts(days) {
+      const spotChart = R.mkChart('chart-spot', c => {
+        const palette = {
+          B300: c.red,
+          B200: c.orange,
+          H200: c.purple || c.teal,
+          H100: c.blue,
+          A100: c.green,
+          RTXPRO6000: c.gray,
+          RTX5090: c.yellow || c.gray,
+        };
+        return R.lineOption({
+          legend: { data: allGpus, selected: { ...spotLegendSelected } },
+          tooltip: { trigger: 'axis', valueFormatter: v => (v == null ? '—' : `$${R.num(v, 2)}`) },
+          grid: { left: 10, right: 16, top: 36, bottom: 24 },
+          xAxis: { type: 'time', boundaryGap: false, axisLabel: days && days <= 365 ? { formatter: R.md } : undefined },
+          yAxis: { type: 'value', scale: true, axisLabel: { formatter: v => `$${R.num(v, 1)}` } },
+          series: allGpus.map(g => ({
+            name: g,
+            type: 'line',
+            showSymbol: false,
+            data: sliceByDays(spotSeries[g], days),
+            lineStyle: { width: g === 'H100' || g === 'B200' ? LINE_W : SUB_LINE_W, color: palette[g] },
+            itemStyle: { color: palette[g] },
+          })),
+        }, c);
+      });
+      if (spotChart && typeof spotChart.on === 'function') {
+        spotChart.off('legendselectchanged');
+        spotChart.on('legendselectchanged', ev => {
+          Object.assign(spotLegendSelected, ev.selected || {});
+        });
+      }
+
+      const ratios = spot.ratios || {};
+      const rKeys = Object.keys(ratios);
+      R.mkChart('chart-ratios', c => {
+        const rColors = { 'B300/H100': c.red, 'B200/H100': c.orange, 'H200/H100': c.blue };
+        return R.lineOption({
+          legend: { data: rKeys },
+          tooltip: { trigger: 'axis', valueFormatter: v => (v == null ? '—' : `${R.num(v, 2)}x`) },
+          grid: { left: 10, right: 16, top: 36, bottom: 24 },
+          xAxis: { type: 'time', boundaryGap: false, axisLabel: days && days <= 365 ? { formatter: R.md } : undefined },
+          yAxis: { type: 'value', scale: true, axisLabel: { formatter: v => `${R.num(v, 1)}x` } },
+          series: rKeys.map(k => ({
+            name: k,
+            type: 'line',
+            showSymbol: false,
+            data: sliceByDays(ratios[k], days),
+            lineStyle: { width: k === 'B200/H100' ? LINE_W : SUB_LINE_W, color: rColors[k] },
+            itemStyle: { color: rColors[k] },
+          })),
+        }, c);
+      });
+    }
+
+    document.querySelectorAll('#spot-range button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#spot-range button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        drawSpotCharts(Number(btn.dataset.d));
+      });
+    });
+    drawSpotCharts(90);
+
+    // 现货摘要表
+    if ((spot.summary || []).length) {
+      const sumCard = R.secCard();
+      sumCard.appendChild(R.table(
+        ['型号', 'Ornn 现价', '5 日变动', '30 日变动', '90 日区间', '样本分位'],
+        spot.summary.map(r => ({
+          型号: r.gpu,
+          'Ornn 现价': usd(r.current),
+          '5 日变动': r.chg_5d_pct,
+          '30 日变动': r.chg_30d_pct,
+          '90 日区间': `${usd(r.low_90d)} – ${usd(r.high_90d)}`,
+          样本分位: r.pct_rank == null ? '—' : `${R.num(r.pct_rank, 1)}%`,
+        })),
+        {
+          '5 日变动': v => R.chgSpan(v),
+          '30 日变动': v => R.chgSpan(v),
+        },
+        null,
+        true
+      ));
+      spotHost.appendChild(sumCard);
+    }
+  }
+
+  // ── 4. 定价权与供给压力：四口径价梯对照 ──
+  const lad = d.ladder || {};
+  const ladRows = lad.rows || [];
+  const ladHost = document.getElementById('sec-ladder');
+  const ladCard = R.secCard();
+  if (!ladRows.length) {
+    ladCard.appendChild(R.secNote('暂无多源报价数据，运行 ./bin/fetch_compute 拉取。'));
+    ladHost.appendChild(ladCard);
+  } else {
+    ladCard.innerHTML = '<div class="re-chart re-plain" id="chart-ladder"></div>';
+    ladCard.appendChild(R.table(
+      ['型号', 'Vast min / p50 / p90', 'Vast 挂单 / host', '离散度', 'Ornn 现货', '厂商按需', '厂商 12M 长约', 'AWS 挂牌', 'Azure 挂牌', 'AWS/Ornn', '三源分歧'],
+      ladRows.map(r => ({
+        型号: r.gpu,
+        'Vast min / p50 / p90': r.vast_p50 != null ? `${usd(r.vast_min)} / ${usd(r.vast_p50)} / ${usd(r.vast_p90)}` : '—',
+        'Vast 挂单 / host': r.vast_offerings != null ? `${r.vast_offerings} / ${r.vast_providers}` : '—',
+        离散度: mult(r.vast_dispersion),
+        'Ornn 现货': usd(r.ornn_spot),
+        厂商按需: usd(r.gd_on_demand),
+        '厂商 12M 长约': usd(r.gd_reservation_12m),
+        'AWS 挂牌': r.aws_list != null ? `${usd(r.aws_list)} (${r.aws_sku})` : '—',
+        'Azure 挂牌': r.azure_list != null ? `${usd(r.azure_list)}` : '—',
+        'AWS/Ornn': mult(r.aws_vs_ornn_mult),
+        三源分歧: r,
+      })),
+      {
+        三源分歧: r => r.divergence_pct == null
+          ? '—'
+          : `<span style="color:${r.divergence_alert ? 'var(--warning)' : 'var(--text-secondary)'}">${R.num(r.divergence_pct, 1)}%</span>`,
+      },
+      null,
+      true
+    ));
+    if (lad.as_of && lad.as_of.list) {
+      ladCard.appendChild(R.secNote(`AWS / Azure 官方挂牌价快照日期：${lad.as_of.list}（仅取 Linux 按需 8 卡旗舰基准档，不与现货跨源求平均）。`));
+    }
+    ladCard.appendChild(R.secNote(
+      '四口径由低到高依次对应撮合市场地板（Vast 仅统计 rentable=true 且以算力基础价 dph_base 折算）、成交型现货指数（Ornn）、云厂商聚合中位（GetDeploying）与超大规模云官方挂牌上限（AWS/Azure）。三源分歧 = max/min − 1，在 Ornn、Vast p50、GetDeploying 按需三者间计算，超过 25% 标橙提示口径裂口。',
+      { fold: true }
+    ));
+    ladHost.appendChild(ladCard);
+
+    const gpus = ladRows.map(r => r.gpu);
+    R.mkChart('chart-ladder', c => reSyncLegend({
+      legend: { data: ['Vast 可租中位', 'Ornn 现货', 'GetDeploying 按需', 'AWS 官方挂牌'] },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => (v == null ? '—' : `$${R.num(v, 2)}`) },
+      grid: { left: 10, right: 20, top: 36, bottom: 24, containLabel: true },
+      xAxis: { type: 'value', axisLabel: { formatter: v => `$${R.num(v, 0)}` } },
+      yAxis: { type: 'category', data: gpus },
+      series: [
+        { name: 'Vast 可租中位', type: 'bar', data: ladRows.map(r => r.vast_p50), color: c.green, itemStyle: { color: c.green } },
+        { name: 'Ornn 现货', type: 'bar', data: ladRows.map(r => r.ornn_spot), color: c.blue, itemStyle: { color: c.blue } },
+        { name: 'GetDeploying 按需', type: 'bar', data: ladRows.map(r => r.gd_on_demand), color: c.orange, itemStyle: { color: c.orange } },
+        { name: 'AWS 官方挂牌', type: 'bar', data: ladRows.map(r => r.aws_list), color: c.red, itemStyle: { color: c.red } },
+      ],
+    }));
+  }
+
+  // ── 5. 一年长周期：GetDeploying 周频走势 ──
+  const wk = d.weekly || {};
+  const wkGpus = wk.gpus || [];
+  const wkHost = document.getElementById('sec-weekly');
+  if (!wkGpus.length) {
+    const empty = R.secCard();
+    empty.appendChild(R.secNote('暂无 GetDeploying 周频数据，运行 ./bin/fetch_compute -s getdeploying 拉取。'));
+    wkHost.appendChild(empty);
+  } else {
+    const wkTop = R.secCard();
+    wkTop.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <strong style="font-size:13px;">选择型号</strong>
+      <div class="range-controls" id="wk-gpu-bar"></div>
+    </div>
+    <div id="wk-kv"></div>`;
+    wkHost.appendChild(wkTop);
+
+    const duo = document.createElement('div');
+    duo.className = 're-duo';
+    const wLeft = R.secCard();
+    wLeft.innerHTML = '<strong style="display:block;font-size:13px;margin-bottom:8px;">按需 vs 12 月长约 vs Spot（周频）</strong><div class="re-chart re-plain" id="chart-wk-price"></div>';
+    wLeft.appendChild(R.secNote('GetDeploying 每家厂商先取中位再跨厂商取中位，覆盖近一年 53 周。', { fold: true }));
+
+    const wRight = R.secCard();
+    wRight.innerHTML = '<strong style="display:block;font-size:13px;margin-bottom:8px;">12 月长约相对按需折价率（%）</strong><div class="re-chart re-plain" id="chart-wk-disc"></div>';
+    wRight.appendChild(R.secNote('折价率 = (1 − 12 月长约 / 按需) × 100%。折价扩大说明厂商更愿意让利锁定长期机柜利用率；负值表示长约口径样本与按需厂商组合不同。', { fold: true }));
+
+    duo.appendChild(wLeft);
+    duo.appendChild(wRight);
+    wkHost.appendChild(duo);
+
+    function renderWeekly(gpu) {
+      const bar = document.getElementById('wk-gpu-bar');
+      bar.innerHTML = wkGpus.map(g => `<button class="range-btn${g === gpu ? ' active' : ''}" data-g="${R.esc(g)}">${R.esc(g)}</button>`).join('');
+      bar.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => renderWeekly(btn.dataset.g));
+      });
+
+      const info = (wk.latest || {})[gpu] || {};
+      const kvHost = document.getElementById('wk-kv');
+      kvHost.innerHTML = '';
+      const negDisc = info.discount_12m_pct != null && info.discount_12m_pct < 0;
+      kvHost.appendChild(R.kvRows([
+        { label: `${gpu} 按需中位（ON_DEMAND）`, value: usd(info.on_demand) },
+        { label: '12 月期长约（RESERVATION）', value: usd(info.reservation_12m) },
+        { label: '12 月长约折价', value: info.discount_12m_pct == null ? '—' : `${R.num(info.discount_12m_pct, 1)}%`, color: negDisc ? 'var(--warning)' : undefined },
+        { label: '近 13 周按需变动', value: pctSigned(info.on_demand_13w_chg_pct), color: info.on_demand_13w_chg_pct > 0 ? 'var(--up)' : info.on_demand_13w_chg_pct < 0 ? 'var(--down)' : undefined },
+        { label: '近 52 周按需变动', value: pctSigned(info.on_demand_52w_chg_pct), color: info.on_demand_52w_chg_pct > 0 ? 'var(--up)' : info.on_demand_52w_chg_pct < 0 ? 'var(--down)' : undefined },
+      ]));
+      if (negDisc) {
+        kvHost.appendChild(R.secNote(`${gpu} 当前 12 月期长约高于按需中位（折价率 ${R.num(info.discount_12m_pct, 1)}%），因提供长约与提供按需的厂商样本组合不同，并非长约真的更贵。`));
+      }
+
+      const ser = (wk.series || {})[gpu] || {};
+      R.mkChart('chart-wk-price', c => R.lineOption({
+        legend: { data: ['按需 ON_DEMAND', '12 月长约', 'Spot'] },
+        tooltip: { trigger: 'axis', valueFormatter: v => (v == null ? '—' : `$${R.num(v, 2)}`) },
+        grid: { left: 10, right: 16, top: 36, bottom: 24 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: v => `$${R.num(v, 1)}` } },
+        series: [
+          { name: '按需 ON_DEMAND', type: 'line', showSymbol: false, data: ser.on_demand || [], lineStyle: { width: LINE_W, color: c.blue }, itemStyle: { color: c.blue } },
+          { name: '12 月长约', type: 'line', showSymbol: false, data: ser.reservation_12m || [], lineStyle: { width: SUB_LINE_W, color: c.orange }, itemStyle: { color: c.orange } },
+          { name: 'Spot', type: 'line', showSymbol: false, data: ser.spot || [], lineStyle: { width: SUB_LINE_W, type: 'dashed', color: c.green }, itemStyle: { color: c.green } },
+        ],
+      }, c));
+
+      R.mkChart('chart-wk-disc', c => R.lineOption({
+        legend: { data: ['12 月长约折价率'] },
+        tooltip: { trigger: 'axis', valueFormatter: v => (v == null ? '—' : `${R.num(v, 1)}%`) },
+        grid: { left: 10, right: 16, top: 36, bottom: 24 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: v => `${R.num(v, 0)}%` } },
+        series: [
+          {
+            name: '12 月长约折价率',
+            type: 'line',
+            showSymbol: false,
+            data: ser.discount_12m_pct || [],
+            lineStyle: { width: LINE_W, color: c.purple || c.blue },
+            itemStyle: { color: c.purple || c.blue },
+            markLine: { silent: true, symbol: 'none', lineStyle: { width: REF_LINE_W, type: 'dashed', color: c.gray }, data: [{ yAxis: 0 }] },
+          },
+        ],
+      }, c));
+    }
+
+    renderWeekly(wkGpus[0]);
+  }
+
+  R.foot(d.generator, {
+    src: 'Ornn OCPI · Kalshi 算力合约 · Vast.ai 盘口 · GetDeploying 周频数据集 · AWS / Azure 官方定价表',
+    note: '四类数据源口径独立，不跨源求平均；单位均为美元/GPU·小时',
+  });
+
+  const asOfSummary = [
+    s.ornn && `Ornn ${s.ornn}`,
+    s.kalshi && `Kalshi ${s.kalshi}`,
+    s.vast && `Vast ${s.vast}`,
+    s.weekly && `GetDeploying ${s.weekly}`,
+    s.list && `挂牌 ${s.list}`,
+  ].filter(Boolean).join(' · ');
+
+  if (window.AICtx) AICtx.declare('ai-cycle-compute', () => ({
+    title: 'GPU 算力价格与远期预期',
+    src: 'Ornn OCPI · Kalshi · Vast.ai · GetDeploying · AWS/Azure',
+    asOf: asOfSummary || d.as_of,
+    priority: 12,
+    facts: [
+      ['H100 现货与变动', usd(h100.value), `5日 ${pctSigned(h100.chg_5d_pct)} · 30日 ${pctSigned(h100.chg_30d_pct)} · 截至 ${h100.as_of || '—'}`],
+      ['代际比值', `B200/H100 ${mult(gen.b200_h100)}`, `30日 ${pctSigned(gen.b200_h100_30d_chg)} · B300/H100 ${mult(gen.b300_h100)} · H200/H100 ${mult(gen.h200_h100)}`],
+      ['H100 远期期限结构', REGIME_TEXT[fwdKpi.label] || fwdKpi.label || '数据不足', `OI 加权远月 ${usd(fwdKpi.mid_far_avg)}（等权 ${usd(fwdKpi.far_eq_avg)}）vs 现货 ${usd(fwdKpi.spot)}（${pctSigned(fwdKpi.spread_pct)}）`],
+      ['AWS 官方挂牌倍数', mult(listKpi.aws_vs_ornn), `${listKpi.aws_sku || 'AWS'} ${usd(listKpi.aws_list)} / Ornn ${usd(listKpi.ornn_spot)}`],
+      ...(ladRows || []).map(r => [
+        `${r.gpu} 四口径价梯`,
+        `Vast ${usd(r.vast_p50)} · Ornn ${usd(r.ornn_spot)} · 厂商 ${usd(r.gd_on_demand)} · AWS ${usd(r.aws_list)}`,
+        `挂单 ${r.vast_offerings ?? '—'}/${r.vast_providers ?? '—'} host · 12M 长约 ${usd(r.gd_reservation_12m)} · 三源分歧 ${r.divergence_pct != null ? `${r.divergence_pct}%` : '—'}`,
+      ]),
+    ],
+    note: '单位美元/GPU·小时；Kalshi 远期价剔除零持仓占位档后做 OI 加权非增保序并取 50% 分位中点',
+  }));
+}
+
+load().catch(e => R.fail(['sec-overview', 'sec-forward', 'sec-spot', 'sec-ladder', 'sec-weekly'], e));
+</script>
+</TopicLayout>

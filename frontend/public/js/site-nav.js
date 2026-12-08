@@ -86,7 +86,12 @@ export const SITE_NAV = {
       items: [{ key: 'volatility/vix', label: 'VIX', page: '/volatility/vix.html' }],
     },
     { key: 'geo', label: '地缘与政治风险', page: '/geo/' },
-    { key: 'ai-cycle', label: 'AI 产业周期', page: '/ai-cycle/' },
+    {
+      key: 'ai-cycle',
+      label: 'AI 产业周期',
+      page: '/ai-cycle/',
+      items: [{ key: 'ai-cycle/compute', label: 'GPU 算力价格与远期预期', page: '/ai-cycle/compute.html' }],
+    },
   ],
 };
 

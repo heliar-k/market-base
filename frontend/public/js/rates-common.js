@@ -329,6 +329,11 @@ const R = {
     Challenger: 'disc',
     A股: 'est',
     快照: 'est',
+    // GPU 算力数据（AI 产业周期子页）
+    Ornn: 'est',
+    Kalshi: 'disc',
+    Vast: 'proxy',
+    GetDeploying: 'est',
   },
 
   // 页头时效标签唯一写入处（组装走 asOf，徽章按 TIERS 表挂）。

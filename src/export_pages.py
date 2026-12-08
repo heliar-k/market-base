@@ -32,6 +32,7 @@ from src.server import (  # noqa: PLC2701 复用路由函数
     get_ai_cycle_overview,
     get_assets_prices,
     get_china_overview,
+    get_compute_overview,
     get_consensus,
     get_credit_cds,
     get_credit_euro,
@@ -273,6 +274,7 @@ def export_api() -> None:
 
     _safe("api/assets/overview", overview)
     _safe("api/ai-cycle", get_ai_cycle_overview)
+    _safe("api/compute/overview", get_compute_overview)
     _safe("api/assets/equities", equities)
     _safe("api/assets/equities-options", options_board)
     _safe("api/assets/positioning", positioning)

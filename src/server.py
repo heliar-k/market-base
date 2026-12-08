@@ -104,7 +104,7 @@ def _sanitize(obj: Any) -> Any:
         return int(obj)
     if isinstance(obj, (np.floating, float)):
         f = float(obj)
-        return None if math.isnan(f) else f
+        return None if math.isnan(f) or math.isinf(f) else f
     if isinstance(obj, np.bool_):
         return bool(obj)
     if isinstance(obj, np.ndarray):
@@ -1746,6 +1746,14 @@ def get_ai_cycle_overview() -> dict:
     from src.ai_cycle_analysis import generate_ai_cycle_overview
 
     return generate_ai_cycle_overview()
+
+
+@app.get("/api/compute/overview")
+def get_compute_overview() -> dict:
+    """AI 产业周期子页：GPU 算力现货、Kalshi 远期曲线、四口径价梯与周频趋势。"""
+    from src.compute_analysis import generate_compute_overview
+
+    return generate_compute_overview()
 
 
 @app.get("/api/assets/equities")
