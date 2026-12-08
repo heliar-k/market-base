@@ -61,14 +61,21 @@ _PCT_CELL_RE = re.compile(r"^[+-][\d.]+%$")
 # 交易所名 CF 用空格分隔、Firecrawl 用 `<br>`。解析前先抹平。
 _HARD_BREAK_RE = re.compile(r"(?:\\+\s*\n\s*)+")
 _BR_RE = re.compile(r"\\*\s*<br\s*/?>", re.I)
-# 表头名称 → 快照字段；按名称定位列，不靠下标
+# 表头名称 → 快照字段；按名称定位列，不靠下标。
+# 2026-12 页面改版：Exchanges→Exchange、OI(BTC)→OI (BTC)、Rate→Share、
+# 单列 OI Change (24h) → 5m/1h/4h/24h 四列，总额行 All→Total。两版都认。
 _HEADER_KEYS = {
-    "name": "Exchanges",
-    "oi_btc": "OI(BTC)",
-    "oi_usd": "OI",
-    "share": "Rate",
-    "chg": "OI Change (24h)",
+    "name": ("Exchange", "Exchanges"),
+    "oi_btc": ("OI (BTC)", "OI(BTC)"),
+    "oi_usd": ("OI (USD)", "OI"),
+    "share": ("Share", "Rate"),
+    "chg": ("OI (Coins) 24h", "OI Change (24h)"),
 }
+
+# 单元格装饰：序号前缀、粗体/斜体下划线、图片、链接
+_SEQ_PREFIX_RE = re.compile(r"^\d+")
+_EMPH_RE = re.compile(r"[*_]")
+_SEPARATOR_RE = re.compile(r"^-+$")
 
 
 # 快照必备字段（缺任一即视为页面未渲染完，parse_snapshot 抛错）
@@ -92,8 +99,11 @@ def _qty(tok: str) -> float:
 
 
 def _pct(tok: str) -> float:
-    """百分比 token → 数值：'+2.01%'→2.01，'-1.61%'→-1.61（保留符号）。"""
-    return float(tok.strip().rstrip("%"))
+    """百分比 token → 数值：'+2.01%'→2.01，'-1.61%'→-1.61（保留符号）。
+
+    单元格可能被强调标记包着（改版后份额列写成 `_12.76%_`），先剔装饰再解析。
+    """
+    return float(tok.strip().strip("*_~").rstrip("%"))
 
 
 def _normalize(content: str) -> str:
@@ -133,6 +143,31 @@ def _name(cell: str) -> str:
     return _LINK_RE.sub(r"\1", _IMG_RE.sub("", cell)).strip()
 
 
+def _row_name(cell: str) -> str:
+    """第一列 → 交易所名：去序号、图片/链接壳、粗体与斜体标记，取首个单词。
+
+    改版后序号与名称在同一格（`1![CME](img) **CME** Institutional`），
+    旧版序号独占一格（`1 | ![CME](img) CME`），两种都要能读出名字。
+    """
+    text = _EMPH_RE.sub("", _SEQ_PREFIX_RE.sub("", _name(cell)).strip()).strip()
+    return text.split()[0] if text else ""
+
+
+def _header_index(cells: list[str]) -> dict[str, int] | None:
+    """按候选名找列下标；必需列缺一即返回 None（页面改版）。"""
+    index: dict[str, int] = {}
+    for key, candidates in _HEADER_KEYS.items():
+        for name in candidates:
+            if name in cells:
+                index[key] = cells.index(name)
+                break
+    missing = [k for k in _HEADER_KEYS if k not in index]
+    if missing:
+        logger.warning("Coinglass OI 表缺列 %s（页面可能改版，表头现为 %s）", missing, cells[:6])
+        return None
+    return index
+
+
 def parse_oi_table(content: str) -> dict:
     """OI 分布表：BTC 合计（All 行）+ 交易所明细（前 8 家，页面顺序）。
 
@@ -153,28 +188,27 @@ def parse_oi_table(content: str) -> dict:
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if header is None:
-            if "Exchanges" in cells and "OI(BTC)" in cells:
-                header = {k: cells.index(v) for k, v in _HEADER_KEYS.items() if v in cells}
+            # 只在出现名称列标题的行上试识别，否则数据行也会进候选（白打一堆告警）
+            if not any(name in cells for name in _HEADER_KEYS["name"]):
+                continue
+            found = _header_index(cells)
+            if found is not None:
+                header = found
                 width = len(cells)
-                missing_col = [v for k, v in _HEADER_KEYS.items() if k not in header]
-                if missing_col:
-                    logger.warning("Coinglass OI 表缺列 %s（页面可能改版）", missing_col)
-                    return out
-            continue
-        if "Exchanges" in cells:  # 页面第二张表（空表头）重复出现列名
             continue
         if len(cells) != width:
             drifted += 1
             continue
-        name = _name(cells[header["name"]])
-        if not name:
+        # 名称格：改版后序号与名称同格；旧版序号独占首格。两者都要能读出名字
+        name = _row_name(cells[0])
+        if not name and len(cells) > 1:
+            name = _row_name(cells[1])
+        if not name or _SEPARATOR_RE.match(name):
             continue
         try:
-            if name == "All":
+            if name in ("Total", "All"):
                 out["btc_oi_btc"] = round(_qty(_qty_cell_btc(cells[header["oi_btc"]])), 2)
                 out["btc_oi_usd"] = round(_qty(_qty_cell_usd(cells[header["oi_usd"]])), 2)
-                continue
-            if not cells[0].isdigit():  # 分隔行
                 continue
             chg_cell = cells[header["chg"]]
             if not _PCT_CELL_RE.match(chg_cell):
@@ -281,6 +315,8 @@ def render_markdown(url: str = PAGE_URL, timeout: int = 180) -> str:
 
     两家都输出 markdown，差异（`\\` 硬换行、`\\<br>` 分隔）由 _normalize 抹平；
     计费口径不同：Browser Run 按浏览器时长（免费档每天 10 分钟），Firecrawl 按次计 credit。
+    注意：这里只兜「渲染失败」。渲染成功但页面没加载全（表格/页头缺失）要到
+    parse_snapshot 才能看出来，那种情形由 fetch_snapshot 兜底。
     """
     try:
         return _render_cf(url, timeout)
@@ -290,8 +326,17 @@ def render_markdown(url: str = PAGE_URL, timeout: int = 180) -> str:
 
 
 def fetch_snapshot() -> dict:
-    """渲染 Coinglass BTC OI 页并解析。"""
-    return parse_snapshot(render_markdown())
+    """渲染 Coinglass BTC OI 页并解析。
+
+    渲染成功不等于页面加载完整：Browser Run 常拿回 2 万字符的骨架
+    （表格与页头都没渲染出来）。这种情形必须换 Firecrawl 重抓再解析，
+    否则主通道偶发渲染不全就直接丢一天的快照。
+    """
+    try:
+        return parse_snapshot(_render_cf(PAGE_URL, 180))
+    except Exception as e:
+        logger.warning("Browser Run 返回内容不完整（%s），改用 Firecrawl 兜底", e)
+    return parse_snapshot(_render_firecrawl(PAGE_URL, 180))
 
 
 def main() -> None:

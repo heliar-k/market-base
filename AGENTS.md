@@ -506,7 +506,7 @@ uv run python src/sell_put.py --symbol TSM
 
 | 工具 | 适用场景 | 参考实现 |
 |------|---------|---------|
-| `coinglass_fetcher.render_markdown(url)` | 必须真浏览器渲染的 JS 页（→ Markdown）；Cloudflare Browser Run 主、Firecrawl 兜底 | `coinglass_fetcher` |
+| `coinglass_fetcher.render_markdown(url)` | 必须真浏览器渲染的 JS 页（→ Markdown）；Cloudflare Browser Run 主、Firecrawl 兜底。**渲染成功 ≠ 页面加载完整**：返回骨架页（缺表格/页头）时 `fetch_snapshot` 会换兜底通道重抓 | `coinglass_fetcher` |
 | `cme_futures_fetcher._firecrawl_json(url)` | 拿原始响应体（JSON/二进制）绕过导出 IP 封锁；`formats: ["rawHtml"]` 给原文、`["rawBase64"]` 给二进制本体的 base64 | `cme_futures_fetcher` |
 | `barchart_client.core_get(params, referer, auth)` | Barchart core-api（期货曲线/波动率快照/远期点/期权链）；直连失败**自动降级** playwright 无头浏览器（进程单例） | `barchart_futures_fetcher` / `barchart_vol_fetcher` / `cfets_fetcher` |
 | `curl_cffi requests.Session(impersonate="chrome")` | TLS 指纹检测的直连 JSON API | `news_fetcher`（Yahoo NCP） |

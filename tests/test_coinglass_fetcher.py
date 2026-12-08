@@ -7,6 +7,7 @@
 import pytest
 import requests
 
+from src.fetchers import coinglass_fetcher
 from src.fetchers.coinglass_fetcher import (
     _pct,
     _qty,
@@ -316,3 +317,96 @@ def test_normalize_real_firecrawl_double_backslash():
     )
     out = parse_oi_table(_HEADER + row)
     assert [e["name"] for e in out["exchanges"]] == ["Binance"]
+
+
+def test_fetch_snapshot_falls_back_when_cf_render_incomplete(monkeypatch, caplog):
+    """Browser Run 渲染成功但页面没加载全（2 万字符骨架）时必须换 Firecrawl 再解析。
+
+    真实事故：CI 上 Browser Run 回 22006 字符、缺 page 头三个字段与交易所表，
+    render_markdown 只兜「渲染抛错」，于是当天快照整张丢掉。
+    """
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="src.fetchers.coinglass_fetcher")
+
+    calls = {"cf": 0, "fc": 0}
+
+    def fake_cf(url, timeout):
+        calls["cf"] += 1
+        return "We use essential cookies to make our site work."  # 骨架页，缺必需字段
+
+    def fake_fc(url, timeout):
+        calls["fc"] += 1
+        return _full_sample()
+
+    monkeypatch.setattr(coinglass_fetcher, "_render_cf", fake_cf)
+    monkeypatch.setattr(coinglass_fetcher, "_render_firecrawl", fake_fc)
+
+    snap = coinglass_fetcher.fetch_snapshot()
+    assert calls == {"cf": 1, "fc": 1}
+    assert "btc_oi_btc" in snap and len(snap["exchanges"]) >= 8
+    assert any("不完整" in r.message for r in caplog.records)
+
+
+def test_fetch_snapshot_skips_firecrawl_when_cf_complete(monkeypatch):
+    calls = {"fc": 0}
+
+    monkeypatch.setattr(coinglass_fetcher, "_render_cf", lambda url, timeout: _full_sample())
+
+    def fake_fc(url, timeout):
+        calls["fc"] += 1
+        raise AssertionError("主通道完整时不应走 Firecrawl（按次计费）")
+
+    monkeypatch.setattr(coinglass_fetcher, "_render_firecrawl", fake_fc)
+    snap = coinglass_fetcher.fetch_snapshot()
+    assert snap["btc_oi_btc"] > 0
+    assert calls["fc"] == 0
+
+
+# ── 2026-12 改版：表头改名、总额行换词、序号与名称同格、份额被斜体包裹 ──
+_REVAMPED = (
+    "[Open Interest $91,796,927,877 -1.00%](https://x) "
+    "[24h Liquidation $474,883,708 -14.38%](https://y) "
+    "[24h Long/Short 49.75%/50.25%](https://z)\n\n"
+    "| Exchange | OI (BTC) | OI (USD) | Share | OI (Coins) 5m | OI (Coins) 1h | "
+    "OI (Coins) 4h | OI (Coins) 24h | Vol / OI 24h | OI / Market Cap |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    "| **Total** | 768.21K BTC | $36.20B | _100.00%_ | -0.10% | -0.72% | -1.70% "
+    "| +0.07% | 2.39 | 3.82% |\n"
+    "| 1![CME](https://cdn/u.png) **CME** Institutional | 97.48K BTC | $4.62B | _12.76%_ "
+    "| 0.00% | 0.00% | 0.00% | +2.79% | 1.84 | 0.49% |\n"
+    "| [2![Binance](https://cdn/u.png) **Binance**](https://e/Binance) | 160.29K BTC | $7.54B "
+    "| _20.83%_ | -0.05% | -0.10% | -1.51% | -0.12% | 3.40 | 0.80% |\n"
+    "| [3![OKX](https://cdn/u.png) **OKX**](https://e/OKX) | 47.64K BTC | $2.24B "
+    "| _6.19%_ | -0.16% | -0.03% | -1.98% | +1.10% | 5.12 | 0.24% |\n"
+)
+
+
+def test_revamped_table_layout_parses():
+    """改版后：Exchange/OI (BTC)/OI (USD)/Share + 24h 列，总额行是 Total。"""
+    table = parse_oi_table(_REVAMPED)
+    assert table["btc_oi_btc"] == 768210.0
+    assert table["btc_oi_usd"] == 36.2e9
+    assert [r["name"] for r in table["exchanges"]] == ["CME", "Binance", "OKX"]
+    # 24h 列取的是「OI (Coins) 24h」，不是 5m/1h/4h
+    assert table["exchanges"][0]["chg_1d_pct"] == 2.79
+    # 份额被斜体下划线包着（_12.76%_）也要能解析
+    assert table["exchanges"][0]["share_pct"] == 12.76
+    assert table["exchanges"][1]["oi_usd"] == 7.54e9
+
+
+def test_revamped_snapshot_complete():
+    snap = parse_snapshot(_REVAMPED + _rows_for(5))
+    assert snap["all_open_interest_usd"] == 91796927877
+    assert len(snap["exchanges"]) == 8
+
+
+def _rows_for(count: int) -> str:
+    """补足到 8 家（parse_snapshot 要求 ≥8），用改版格式的行。"""
+    out = []
+    for i in range(count):
+        out.append(
+            f"| [{i + 4}![X{i}](https://cdn/u{i}.png) **X{i}**](https://e/X{i}) | 1.0K BTC "
+            f"| $1.0B | _1.00%_ | 0.00% | 0.00% | 0.00% | +1.00% | 1.00 | 0.10% |\n"
+        )
+    return "".join(out)
