@@ -84,16 +84,20 @@ def test_normalize_ticker():
     assert sec_fetcher._normalize_ticker("005930.KS") == "005930KS"
 
 
-def test_cik_map(monkeypatch):
+def test_cik_map(monkeypatch, tmp_path):
     raw = {
         "0": {"cik_str": 320193, "ticker": "AAPL"},
         "1": {"cik_str": 1067983, "ticker": "BRK.B"},
     }
     payload = json.dumps(raw).encode()
     monkeypatch.setattr(sec_fetcher, "_get", lambda url: payload)
+    monkeypatch.setattr(sec_fetcher, "CIK_CACHE_PATH", tmp_path / "cik.json")
     m = sec_fetcher.fetch_cik_map()
     assert m["AAPL"] == "320193"
     assert m["BRKB"] == "1067983"  # BRK-B / BRK.B 归一化后命中
+    # 第二次直接读缓存，不再发请求
+    monkeypatch.setattr(sec_fetcher, "_get", lambda url: pytest.fail("不该再请求"))
+    assert sec_fetcher.fetch_cik_map()["AAPL"] == "320193"
 
 
 def test_download_filing_extracts_text(tmp_path, monkeypatch):

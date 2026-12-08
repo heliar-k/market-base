@@ -51,7 +51,7 @@ RETRIES = 3
 RETRY_STATUS = {429, 500, 502, 503, 504}
 # (连接, 读取) 超时。Akamai 会静默断开空闲的 keep-alive 连接，客户端不知情
 # 地往上写就卡到读超时；读取超时压到 20s，卡顿代价不至于放大。
-TIMEOUTS = (10, 20)
+TIMEOUTS = (10, 30)
 # 并发上限：insider 要逐条拉几百份 filing，串行下每请求 ~2s 会拖到小时级。
 # 限速交给全局节奏器（_pace），并发只用来掩盖 RTT。
 WORKERS = 4
@@ -97,6 +97,7 @@ FORMS = ("10-K", "10-Q", "20-F")
 # 全部公司 ticker→CIK 映射（~1.4MB，SEC 官方文件，每轮拉一次）
 # 注意在 www 域，data 域无此文件
 CIK_MAP_URL = f"{BASE}/files/company_tickers.json"
+CIK_CACHE_PATH = ROOT / "data" / "cache" / "sec_company_tickers.json"
 
 # 去标签（fed_fetcher 同款；iXBRL 内联标签直接剥离）
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -135,9 +136,14 @@ def _get(url: str) -> str | bytes:
             sess = _thread_session()
             time.sleep(DELAY * attempt)
             continue
-        except requests.RequestException:
+        except requests.RequestException as e:
             if attempt == RETRIES:
                 raise
+            # 读取正文时超时会被 requests 包成 ConnectionError（而非 Timeout），
+            # 那条连接已经作废，重试前一律丢弃重建
+            logger.warning("EDGAR %s 请求失败（%s），第 %d 次重试", url, type(e).__name__, attempt)
+            sess.close()
+            sess = _thread_session()
             time.sleep(DELAY * attempt)
             continue
         if r.status_code in RETRY_STATUS and attempt < RETRIES:
@@ -154,11 +160,24 @@ def _normalize_ticker(ticker: str) -> str:
     return "".join(ch for ch in ticker.upper() if ch.isalnum())
 
 
-def fetch_cik_map() -> dict[str, str]:
-    """公司官方 ticker → CIK（str）。无匹配的符号（韩股/部分 ETF）不在映射里。"""
+def fetch_cik_map(max_age_days: int = 7) -> dict[str, str]:
+    """公司官方 ticker → CIK（str）。无匹配的符号（韩股/部分 ETF）不在映射里。
+
+    1.4MB 的官方文件，每日跑一遍纯属浪费，而且大文件在慢线上容易读到一半超时。
+    缓存 7 天；新上市/改名的标的晚一周才认到，对本库的使用场景无影响。
+    """
+    cache = CIK_CACHE_PATH
+    if cache.exists():
+        age = time.time() - cache.stat().st_mtime
+        if age < max_age_days * 86400:
+            data = json.loads(cache.read_bytes())
+            return {_normalize_ticker(t): str(c) for t, c in data.items()}
     raw = _get(CIK_MAP_URL)
-    data = json.loads(raw)
-    return {_normalize_ticker(v["ticker"]): str(v["cik_str"]) for v in data.values()}
+    parsed = json.loads(raw)
+    mapping = {_normalize_ticker(v["ticker"]): str(v["cik_str"]) for v in parsed.values()}
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(mapping), encoding="utf-8")
+    return mapping
 
 
 def _filing_url(cik: str, accession: str, primary_doc: str) -> str:
