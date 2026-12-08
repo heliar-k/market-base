@@ -124,3 +124,28 @@ def test_summary_counts_open_market_only(tmp_path):
     out = insider_fetcher._summary(path)
     assert "净买入" in out and "$500" in out
     assert "买入 1 笔" in out and "卖出 1 笔" in out  # M 行不计入买卖
+
+
+def test_fetch_filing_isolates_transport_errors(monkeypatch, caplog):
+    """单条 filing 的读数超时不能带走整轮：返回空 + 记一条告警。"""
+    import logging
+
+    caplog.set_level(logging.WARNING, logger="src.fetchers.insider_fetcher")
+
+    def boom(url):
+        raise RuntimeError("Read timed out")
+
+    monkeypatch.setattr(insider_fetcher, "_ownership_xml_url", lambda cik, acc: "https://x/f.xml")
+    monkeypatch.setattr(insider_fetcher, "_get", boom)
+    assert insider_fetcher._fetch_filing(("320193", "0000320193-25-000001", "2025-01-01")) == []
+    assert any("0000320193-25-000001" in r.message for r in caplog.records)
+
+
+def test_fetch_filing_isolates_index_lookup_errors(monkeypatch):
+    """连 index.json 都超时也只跳过这一条（2026-12-08 三次整轮退出都是这个原因）。"""
+
+    def boom(cik, acc):
+        raise RuntimeError("Read timed out")
+
+    monkeypatch.setattr(insider_fetcher, "_ownership_xml_url", boom)
+    assert insider_fetcher._fetch_filing(("320193", "0000320193-25-000002", "2025-01-01")) == []

@@ -150,19 +150,21 @@ def _existing_accessions(path: Path) -> set[str]:
 
 
 def _fetch_filing(args: tuple[str, str, str]) -> list[dict]:
-    """单条 filing 的 ownership 行；无 XML 或解析失败返回空并告警。
+    """单条 filing 的 ownership 行；取不到或解析失败就记一条告警并返回空。
 
-    单条失败不阻断其他条：EDGAR 单个文件时而是空的 ownership XML。
+    单条失败不能带走整轮：EDGAR 单个文件既有空 ownership XML，也有偶发读超时，
+    一次抖动就让 55 个标的的抓取白跑（2026-12-08 实测三次退出都是这么来的）。
+    所以取 index.json 也在 try 里。下一轮的去重会再试一次。
     """
     cik, acc, _fdate = args
-    url = _ownership_xml_url(cik, acc)
-    if url is None:
-        logger.warning("%s: 无 ownership XML，跳过", acc)
-        return []
     try:
+        url = _ownership_xml_url(cik, acc)
+        if url is None:
+            logger.warning("%s: 无 ownership XML，跳过", acc)
+            return []
         return parse_ownership_xml(_get(url))
-    except Exception as e:  # 单条失败不阻断整体
-        logger.warning("%s XML 解析失败: %s", acc, e)
+    except Exception as e:  # noqa: BLE001 —— 单条失败只跳过该条
+        logger.warning("%s 抓取失败，跳过: %s", acc, e)
         return []
 
 
