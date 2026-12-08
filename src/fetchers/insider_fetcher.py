@@ -25,7 +25,6 @@ import argparse
 import json
 import logging
 import re
-import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -34,9 +33,8 @@ import pandas as pd
 
 from ..config import ROOT, STOCKS
 from ._io import upsert_rows
-from .sec_fetcher import (  # 复用 EDGAR 基建（直连会话/UA/限速/CIK 映射）
-    _SESSION,
-    DELAY,
+from .sec_fetcher import (  # 复用 EDGAR 基建（直连会话/UA/限速/CIK 映射/重试）
+    _get,
     _normalize_ticker,
     fetch_cik_map,
 )
@@ -61,13 +59,6 @@ CODES = {
 }
 
 _NS_RE = re.compile(rb' xmlns[^=]*="[^"]*"')
-
-
-def _get(url: str) -> bytes:
-    r = _SESSION.get(url, timeout=30)
-    r.raise_for_status()
-    time.sleep(DELAY)
-    return r.content
 
 
 def _recent_form4(cik: str, cutoff: datetime) -> list[tuple[str, str]]:

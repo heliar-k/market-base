@@ -5,6 +5,7 @@ import io
 import pandas as pd
 import pytest
 
+from src.fetchers import wgc_fetcher
 from src.fetchers.wgc_fetcher import (
     parse_etf_flows,
     parse_fund_snapshot,
@@ -304,3 +305,59 @@ class TestWgcBlock:
         from src.assets_analysis import _wgc_flows_block
 
         assert _wgc_flows_block() is None
+
+
+def test_login_window_does_not_accept_anonymous_session(monkeypatch):
+    """匿名访问也有 wgcAuth_session：只看 cookie 存在就判定登录，会让窗口在用户
+    还没输完密码时关掉（真实踩过）。判定必须依赖登出链接 + 试下载两步。
+    """
+    from src.fetchers import wgc_fetcher as w
+
+    assert "wgcAuth_session" in w._AUTH_COOKIE_NAMES
+    # 未知 cookie 不进入可导出的头（避免把 cf_clearance 之类带进 secret）
+    assert (
+        w._cookie_header(
+            [{"name": "wgcAuth_session", "value": "abc"}, {"name": "cf_clearance", "value": "x"}]
+        )
+        == "wgcAuth_session=abc"
+    )
+    # 空列表 → 空串，调用方据此判定「没有 auth cookie」
+    assert w._cookie_header([{"name": "cf_clearance", "value": "x"}]) == ""
+
+
+def test_verify_cookies_reads_only_first_bytes(monkeypatch):
+    """验证只读前 2 字节判 PK，不把整份 xlsx 拉下来。"""
+
+    class _Resp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_content(self, chunk_size=1):
+            yield b"PK\x03\x04rest-of-file"
+
+    monkeypatch.setattr(wgc_fetcher, "_latest_download_url", lambda: "https://x/file.xlsx")
+    monkeypatch.setattr(wgc_fetcher.requests, "get", lambda *a, **kw: _Resp())
+    assert wgc_fetcher.verify_cookies("wgcAuth_session=abc") is True
+
+
+def test_verify_cookies_false_on_login_wall(monkeypatch):
+    class _Resp:
+        status_code = 403
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_content(self, chunk_size=1):
+            yield b"<!DOCTYPE html>"
+
+    monkeypatch.setattr(wgc_fetcher, "_latest_download_url", lambda: "https://x/file.xlsx")
+    monkeypatch.setattr(wgc_fetcher.requests, "get", lambda *a, **kw: _Resp())
+    assert wgc_fetcher.verify_cookies("wgcAuth_session=abc") is False

@@ -142,3 +142,64 @@ def test_download_full_text_strips_sec_meta(tmp_path, monkeypatch):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_get_retries_transient_5xx_then_succeeds(monkeypatch):
+    """EDGAR 偶发 502 不能直接让整轮抓取失败：退避重试后成功即可。"""
+    calls = []
+
+    class _Resp:
+        def __init__(self, status):
+            self.status_code = status
+            self.content = b"ok"
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise sec_fetcher.requests.HTTPError(f"{self.status_code}")
+
+    def fake_get(url, timeout=30):
+        calls.append(url)
+        return _Resp(502 if len(calls) < 3 else 200)
+
+    monkeypatch.setattr(sec_fetcher._SESSION, "get", fake_get)
+    monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    assert sec_fetcher._get("https://www.sec.gov/x") == b"ok"
+    assert len(calls) == 3
+
+
+def test_get_raises_after_exhausting_retries(monkeypatch):
+    class _Resp:
+        status_code = 502
+        content = b""
+
+        def raise_for_status(self):
+            raise sec_fetcher.requests.HTTPError("502")
+
+    calls = []
+    monkeypatch.setattr(
+        sec_fetcher._SESSION, "get", lambda url, timeout=30: calls.append(1) or _Resp()
+    )
+    monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    with pytest.raises(sec_fetcher.requests.HTTPError):
+        sec_fetcher._get("https://www.sec.gov/x")
+    assert len(calls) == sec_fetcher.RETRIES
+
+
+def test_get_does_not_retry_4xx(monkeypatch):
+    """404 是确定性的（文档不存在），重试只会浪费限速配额。"""
+    calls = []
+
+    class _Resp:
+        status_code = 404
+        content = b""
+
+        def raise_for_status(self):
+            raise sec_fetcher.requests.HTTPError("404")
+
+    monkeypatch.setattr(
+        sec_fetcher._SESSION, "get", lambda url, timeout=30: calls.append(1) or _Resp()
+    )
+    monkeypatch.setattr(sec_fetcher, "DELAY", 0.0)
+    with pytest.raises(sec_fetcher.requests.HTTPError):
+        sec_fetcher._get("https://www.sec.gov/x")
+    assert len(calls) == 1

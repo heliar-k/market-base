@@ -44,6 +44,23 @@ XLSX_CACHE = OUT_DIR / "etf_flows_latest.xlsx"
 
 REGIONS = ["North America", "Europe", "Asia", "Other"]
 
+# 登录包里的 auth cookie 名（导出时只取这几个，不带 Cloudflare 的 cf_clearance 等）
+_AUTH_COOKIE_NAMES = {
+    "wgcAuth_session",
+    "wgcAuth_cookie",
+    "wgcApiAuth_cookie",
+    "wgcAuthLang",
+    "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
+}
+
+
+def _cookie_header(cookies: list[dict]) -> str:
+    """浏览器 cookie 列表 → 可发给站点与存入 secret 的 Cookie 头。"""
+    return "; ".join(
+        f"{c['name']}={c['value']}" for c in cookies if c["name"] in _AUTH_COOKIE_NAMES
+    )
+
+
 # Holdings/Demand by month 的全球合计列（Date / 金价 US$/oz / Ounces / Tonnes / Value）
 GLOBAL_COLS = {"gold_usd_oz": 1, "global_tonnes": 3, "global_value_usd": 4}
 
@@ -79,13 +96,6 @@ def export_cookies() -> str:
         # _session_cookie_header 在设置了 WGC_COOKIES 时会优先用 env；强制读 profile
         from patchright.sync_api import sync_playwright
 
-        auth_names = {
-            "wgcAuth_session",
-            "wgcAuth_cookie",
-            "wgcApiAuth_cookie",
-            "wgcAuthLang",
-            "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
-        }
         with sync_playwright() as p:
             try:
                 ctx = p.chromium.launch_persistent_context(
@@ -95,17 +105,24 @@ def export_cookies() -> str:
                 ctx = p.chromium.launch_persistent_context(str(PROFILE_DIR), headless=True)
             cookies = ctx.cookies(["https://www.gold.org", "https://user.gold.org"])
             ctx.close()
-        hdr = "; ".join(f"{c['name']}={c['value']}" for c in cookies if c["name"] in auth_names)
+        hdr = _cookie_header(cookies)
     if not hdr:
         raise SessionExpiredError("profile 里没有 auth cookie，重新登录")
+    if not verify_cookies(hdr):
+        raise SessionExpiredError(
+            "这份 cookie 过不了登录墙（试下载未返回 xlsx）——profile 里可能只是匿名会话：\n"
+            "   登录必须发生在 ./bin/wgc_login 弹出的那个浏览器窗口里，\n"
+            "   在你自己日常用的浏览器里登录不会写进这个 profile。"
+        )
     return hdr
 
 
 def open_login_window() -> None:
     """开真浏览器窗口（持久 profile），人工完成登录 + Turnstile。
 
-    轮询 cookie 自动检测登录成功（wgc_user / SSESS*，两域名都查），
-    成功后访问数据页验证下载链接出现再关窗口；10 分钟超时退出。
+    匿名访问也会拿到 `wgcAuth_session`（Laravel 会话 cookie），所以「有 cookie」
+    不等于已登录 —— 旧实现一看到 cookie 就关窗，用户还没输完密码窗口就没了。
+    现在要两步都过才关窗：页面出现登出链接 + 这份 cookie 真能下载到 xlsx。
     """
     import time
 
@@ -126,31 +143,31 @@ def open_login_window() -> None:
             "%2Fgold-etfs-holdings-and-flows"
         )
         print("== 请在浏览器窗口完成登录（Turnstile / 扫码）==")
-        print("== 脚本每 3 秒自动检测登录态，成功后自动关窗，无需回车 ==")
+        print("== 脚本每 3 秒检测：先看登出链接，再用 cookie 试下载一次 ==")
+        print("== 两步都通过才关窗，可放心输密码（10 分钟超时）==")
         deadline = time.time() + 600
         logged_in = False
         while time.time() < deadline:
             time.sleep(3)
-            names = set()
-            for origin in ("https://www.gold.org", "https://user.gold.org"):
-                names |= {c["name"] for c in ctx.cookies(origin)}
-            # user.gold.org 是 Laravel：登录态 = wgcAuth_session / wgcApiAuth_cookie
-            if names & {"wgcAuth_session", "wgcAuth_cookie", "wgcApiAuth_cookie"}:
+            try:
+                probe = ctx.request.get("https://user.gold.org/", timeout=30000)
+                if "/logout" not in probe.text():
+                    continue
+            except Exception:
+                continue
+            hdr = _cookie_header(ctx.cookies())
+            if not hdr:
+                continue
+            print("== 看到登出链接，正在用 cookie 试下载 xlsx 验证… ==")
+            if verify_cookies(hdr):
                 logged_in = True
                 break
+            print("== 还不能下载，继续等（可能仍在登录流程中）==")
         if not logged_in:
-            print("⚠️ 10 分钟内未检测到登录 cookie，退出（可重跑 ./bin/wgc_login）")
+            print("⚠️ 10 分钟内未完成登录，退出（可重跑 ./bin/wgc_login）")
             ctx.close()
             raise SystemExit(1)
-        # 验证：带着会话访问数据页，应出现下载链接（登录后才渲染下载块）
-        page.goto(DATA_PAGE, wait_until="domcontentloaded")
-        page.wait_for_timeout(3000)
-        m = re.search(r'href="(/download/file/\d+/[^"]+\.xlsx)"', page.content())
-        if m:
-            print(f"✅ 登录态有效，数据页下载链接：{m.group(1)}")
-        else:
-            print("")
-
+        print("✅ 登录态已通过下载验证")
         ctx.close()
 
 
@@ -163,6 +180,8 @@ def _session_cookie_header() -> str | None:
 
     实测（2026-10）：纯 requests 带这 5 个 auth cookie 即可下载（200 xlsx），
     不需要浏览器指纹 —— Cloudflare 只拦匿名，不拦带会话的普通客户端。
+    注意：匿名也会拿到 wgcAuth_session，能拿到 cookie 不代表已登录，
+    所以导出 secret 前必须用 verify_cookies() 实下一次确认。
     """
     env = os.environ.get("WGC_COOKIES", "").strip()
     if env:
@@ -172,13 +191,6 @@ def _session_cookie_header() -> str | None:
     try:
         from patchright.sync_api import sync_playwright
 
-        auth_names = {
-            "wgcAuth_session",
-            "wgcAuth_cookie",
-            "wgcApiAuth_cookie",
-            "wgcAuthLang",
-            "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
-        }
         with sync_playwright() as p:
             try:
                 ctx = p.chromium.launch_persistent_context(
@@ -188,11 +200,45 @@ def _session_cookie_header() -> str | None:
                 ctx = p.chromium.launch_persistent_context(str(PROFILE_DIR), headless=True)
             cookies = ctx.cookies(["https://www.gold.org", "https://user.gold.org"])
             ctx.close()
-        hdr = "; ".join(f"{c['name']}={c['value']}" for c in cookies if c["name"] in auth_names)
-        return hdr or None
+        return _cookie_header(cookies) or None
     except Exception as e:  # noqa: BLE001 —— profile 损坏时降级到无会话（会拿 DU1 报错）
         logger.warning("读本地 profile 会话失败：%s", e)
         return None
+
+
+def _latest_download_url() -> str:
+    """匿名 GET 数据页取最新 xlsx 链接（链接本身公开，文件才是登录墙）。"""
+    r = requests.get(DATA_PAGE, timeout=60, headers={"User-Agent": UA})
+    r.raise_for_status()
+    links = re.findall(r'href="(/download/file/\d+/[^"]+\.xlsx)"', r.text)
+    if not links:
+        raise RuntimeError("数据页未找到 ETF flows 下载链接（页面结构可能改版）")
+    return "https://www.gold.org" + links[0]
+
+
+def verify_cookies(cookie_hdr: str) -> bool:
+    """用当前会话试下载一次，判断这份 cookie 真能过登录墙。
+
+    导出 secret 前必验：profile 里可能只剩一个匿名会话 cookie（登录实际发生在
+    用户自己的浏览器），这种 cookie 也能导出成功、粘进 secret 后每天报「已过期」。
+    只看前 2 字节（xlsx 是 zip → `PK`）然后关连接，不把整份文件读下来。
+    """
+    try:
+        url = _latest_download_url()
+    except Exception as e:  # noqa: BLE001 —— 验证失败不影响导出，但要能看见原因
+        logger.warning("验证会话时取下载链接失败：%s", e)
+        return False
+    try:
+        with requests.get(
+            url, timeout=120, headers={"User-Agent": UA, "Cookie": cookie_hdr}, stream=True
+        ) as resp:
+            if resp.status_code != 200:
+                return False
+            head = next(resp.iter_content(chunk_size=2), b"")
+            return head.startswith(b"PK")
+    except requests.RequestException as e:
+        logger.warning("验证会话时请求失败：%s", e)
+        return False
 
 
 def download_xlsx(out_path: Path | None = None) -> Path:
@@ -203,17 +249,9 @@ def download_xlsx(out_path: Path | None = None) -> Path:
     """
     out = out_path or XLSX_CACHE
     out.parent.mkdir(parents=True, exist_ok=True)
-
-    # 1) 匿名抓数据页 → 提取最新下载链接
-    r = requests.get(DATA_PAGE, timeout=60, headers={"User-Agent": UA})
-    r.raise_for_status()
-    links = re.findall(r'href="(/download/file/\d+/[^"]+\.xlsx)"', r.text)
-    if not links:
-        raise RuntimeError("数据页未找到 ETF flows 下载链接（页面结构可能改版）")
-    url = "https://www.gold.org" + links[0]
+    url = _latest_download_url()
     logger.info("下载 %s", url)
 
-    # 2) 带会话 cookie 纯 HTTP 下载（实测不需要浏览器指纹）
     cookie_hdr = _session_cookie_header()
     if not cookie_hdr:
         raise SessionExpiredError(

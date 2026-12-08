@@ -45,6 +45,9 @@ DATA_BASE = "https://data.sec.gov"
 # SEC 要求自动化工具声明身份：UA 必须是「机构名 + 联系邮箱」，否则 WAF 403
 HEADERS = {"User-Agent": "MarketBase Research marketbase@example.com"}
 DELAY = 0.3  # 请求间隔，SEC 限 10 req/s
+# EDGAR 偶发 502/504 与限流 429：退避重试，避免单次抖动丢一天数据
+RETRIES = 3
+RETRY_STATUS = {429, 500, 502, 503, 504}
 
 # 直连会话：忽略 .env 的 SOCKS5 代理（yfinance 用），与 fed_fetcher 一致
 _SESSION = requests.Session()
@@ -73,10 +76,27 @@ FULL_TEXT_FORMS = ("6-K",)
 
 
 def _get(url: str) -> str | bytes:
-    r = _SESSION.get(url, timeout=30)
-    r.raise_for_status()
-    time.sleep(DELAY)
-    return r.content
+    """EDGAR 请求：5xx/429 与连接错误退避重试。
+
+    Archives 端口偶发 502（实测 insider 抓 index.json 时每小时可能撞上一次），
+    直接 raise_for_status 会让整轮两个 fetcher 都丢一天的数据。
+    """
+    for attempt in range(1, RETRIES + 1):
+        try:
+            r = _SESSION.get(url, timeout=30)
+        except requests.RequestException:
+            if attempt == RETRIES:
+                raise
+            time.sleep(DELAY * attempt)
+            continue
+        if r.status_code in RETRY_STATUS and attempt < RETRIES:
+            logger.warning("EDGAR %s → %s，第 %d 次重试", url, r.status_code, attempt)
+            time.sleep(DELAY * attempt)
+            continue
+        r.raise_for_status()
+        time.sleep(DELAY)
+        return r.content
+    raise RuntimeError(f"EDGAR 重试 {RETRIES} 次仍失败：{url}")
 
 
 def _normalize_ticker(ticker: str) -> str:
