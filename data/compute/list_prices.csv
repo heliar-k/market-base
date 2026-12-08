@@ -12,3 +12,16 @@ date,provider,sku,gpu,gpu_count,price_hour,per_gpu_hour
 2026-12-06,azure,Standard_ND96is_noIB_H100_v5,H100,8,88.488,11.061
 2026-12-06,azure,Standard_ND96isr_H100_v5,H100,8,98.32,12.29
 2026-12-06,azure,Standard_ND96isrf_H100_v5,H100,8,98.32,12.29
+2026-12-07,aws,p4d 24xlarge,A100,8,21.9576,2.7447
+2026-12-07,aws,p4de 24xlarge,A100,8,27.4471,3.4309
+2026-12-07,aws,p5 48xlarge,H100,8,55.04,6.88
+2026-12-07,aws,p5 4xlarge,H100,1,6.88,6.88
+2026-12-07,aws,p5en 48xlarge,H200,8,63.296,7.912
+2026-12-07,aws,p6-b200 48xlarge,B200,8,113.9328,14.2416
+2026-12-07,aws,p6-b300 48xlarge,B300,8,142.416,17.802
+2026-12-07,azure,Standard_NC80adis_H100_v5,H100,2,13.96,6.98
+2026-12-07,azure,Standard_ND96asr_v4,A100,8,27.197,3.3996
+2026-12-07,azure,Standard_ND96is_H100_v5,H100,8,88.488,11.061
+2026-12-07,azure,Standard_ND96is_noIB_H100_v5,H100,8,88.488,11.061
+2026-12-07,azure,Standard_ND96isr_H100_v5,H100,8,98.32,12.29
+2026-12-07,azure,Standard_ND96isrf_H100_v5,H100,8,98.32,12.29
