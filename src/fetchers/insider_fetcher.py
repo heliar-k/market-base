@@ -26,6 +26,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -34,6 +35,7 @@ import pandas as pd
 from ..config import ROOT, STOCKS
 from ._io import upsert_rows
 from .sec_fetcher import (  # 复用 EDGAR 基建（直连会话/UA/限速/CIK 映射/重试）
+    WORKERS,
     _get,
     _normalize_ticker,
     fetch_cik_map,
@@ -147,6 +149,23 @@ def _existing_accessions(path: Path) -> set[str]:
     return set(df["accession"]) if "accession" in df.columns else set()
 
 
+def _fetch_filing(args: tuple[str, str, str]) -> list[dict]:
+    """单条 filing 的 ownership 行；无 XML 或解析失败返回空并告警。
+
+    单条失败不阻断其他条：EDGAR 单个文件时而是空的 ownership XML。
+    """
+    cik, acc, _fdate = args
+    url = _ownership_xml_url(cik, acc)
+    if url is None:
+        logger.warning("%s: 无 ownership XML，跳过", acc)
+        return []
+    try:
+        return parse_ownership_xml(_get(url))
+    except Exception as e:  # 单条失败不阻断整体
+        logger.warning("%s XML 解析失败: %s", acc, e)
+        return []
+
+
 def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str, tuple[int, int]]:
     """拉取内部人交易（accession 去重增量）。symbols=None 用配置全部股票。"""
     cik_map = fetch_cik_map()
@@ -169,19 +188,15 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
         skipped = len(recent) - len(todo)
         # 逐标的报进度：EDGAR 单请求可能卡到几十秒，没有这行日志就看不出是在跑还是卡住
         logger.info("%s: 待抓 %d 条 filing", sc.name, len(todo))
-        for acc, fdate in todo:
-            url = _ownership_xml_url(cik, acc)
-            if url is None:
-                logger.warning("%s: %s 无 ownership XML，跳过", sc.name, acc)
-                continue
-            try:
-                parsed = parse_ownership_xml(_get(url))
-            except Exception as e:  # 单条失败不阻断整体
-                logger.warning("%s: %s XML 解析失败: %s", sc.name, acc, e)
-                continue
-            for row in parsed:
-                row.update({"filing_date": fdate, "accession": acc})
-            rows.extend(parsed)
+        # 并发只用来掩盖 RTT，速率由 sec_fetcher._pace() 全局控制在 DELAY 间隔；
+        # pool.map 保序，行的顺序与串行时一致
+        if todo:
+            with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+                parsed_list = list(pool.map(_fetch_filing, [(cik, acc, fd) for acc, fd in todo]))
+            for (acc, fdate), parsed in zip(todo, parsed_list, strict=True):
+                for row in parsed:
+                    row.update({"filing_date": fdate, "accession": acc})
+                rows.extend(parsed)
         if rows:
             df = pd.DataFrame(rows)[
                 [

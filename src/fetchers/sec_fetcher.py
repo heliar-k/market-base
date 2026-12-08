@@ -29,6 +29,7 @@ import gzip
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime
 from html import unescape
@@ -44,18 +45,50 @@ BASE = "https://www.sec.gov"
 DATA_BASE = "https://data.sec.gov"
 # SEC 要求自动化工具声明身份：UA 必须是「机构名 + 联系邮箱」，否则 WAF 403
 HEADERS = {"User-Agent": "MarketBase Research marketbase@example.com"}
-DELAY = 0.3  # 请求间隔，SEC 限 10 req/s
+DELAY = 0.3  # 全局最小请求间隔（秒），≈3.3 req/s，SEC 限 10 req/s
 # EDGAR 偶发 502/504 与限流 429：退避重试，避免单次抖动丢一天数据
 RETRIES = 3
 RETRY_STATUS = {429, 500, 502, 503, 504}
 # (连接, 读取) 超时。Akamai 会静默断开空闲的 keep-alive 连接，客户端不知情
 # 地往上写就卡到读超时；读取超时压到 20s，卡顿代价不至于放大。
 TIMEOUTS = (10, 20)
+# 并发上限：insider 要逐条拉几百份 filing，串行下每请求 ~2s 会拖到小时级。
+# 限速交给全局节奏器（_pace），并发只用来掩盖 RTT。
+WORKERS = 4
 
-# 直连会话：忽略 .env 的 SOCKS5 代理（yfinance 用），与 fed_fetcher 一致
+# 直连会话：忽略 .env 的 SOCKS5 代理（yfinance 用），与 fed_fetcher 一致。
+# 每个线程一份：requests.Session 不是为并发共享设计的。
 _SESSION = requests.Session()
 _SESSION.trust_env = False
 _SESSION.headers.update(HEADERS)
+
+_local = threading.local()
+_pace_lock = threading.Lock()
+_last_call = 0.0
+
+
+def _thread_session() -> requests.Session:
+    """当前线程的会话；主线程直接用模块级 _SESSION（测试打猴子都打它）。"""
+    if threading.current_thread() is threading.main_thread():
+        return _SESSION
+    sess = getattr(_local, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        sess.trust_env = False
+        sess.headers.update(HEADERS)
+        _local.session = sess
+    return sess
+
+
+def _pace() -> None:
+    """全局请求节奏：无论多少线程，整体不超 1/DELAY 次每秒。"""
+    global _last_call
+    with _pace_lock:
+        wait = DELAY - (time.monotonic() - _last_call)
+        if wait > 0:
+            time.sleep(wait)
+        _last_call = time.monotonic()
+
 
 OUT_DIR = ROOT / "data" / "sec"
 # 10-K/10-Q 为美国本土发行人，20-F 为外国发行人（FPI，如 TSM）年度报告
@@ -79,23 +112,27 @@ FULL_TEXT_FORMS = ("6-K",)
 
 
 def _get(url: str) -> str | bytes:
-    """EDGAR 请求：5xx/429 与超时退避重试。
+    """EDGAR 请求：全局限速 + 5xx/429 与超时退避重试。
 
     Archives 端口偶发 502（实测每小时可能撞上一次），直接 raise_for_status
     会让整轮两个 fetcher 都丢一天的数据。另一类是读超时：SEC 的 Akamai 会
     静默关掉空闲的 keep-alive 连接，同一个池里的下一次请求就卡满超时。
-    所以超时后必须 _SESSION.close() 丢掉旧连接再重试，否则重试还是打在
-    同一条死连接上，单条 filing 会从 30s 放大到 90s（2026-12-08 实测
-    进程 34 分钟一行未写，就是这个原因）。
+    所以超时后必须丢弃旧连接再重试，否则重试还是打在同一条死连接上，
+    单条 filing 会从 2s 放大到 90s（2026-12-08 实测进程 34 分钟一行未写）。
+
+    并发安全：每个线程一份 Session，速率由 _pace() 全局控制。
     """
+    sess = _thread_session()
     for attempt in range(1, RETRIES + 1):
+        _pace()
         try:
-            r = _SESSION.get(url, timeout=TIMEOUTS)
+            r = sess.get(url, timeout=TIMEOUTS)
         except requests.Timeout:
             if attempt == RETRIES:
                 raise
             logger.warning("EDGAR %s 超时，丢弃连接后第 %d 次重试", url, attempt)
-            _SESSION.close()  # 丢掉可能已失效的 keep-alive 连接
+            sess.close()  # 丢掉可能已失效的 keep-alive 连接
+            sess = _thread_session()
             time.sleep(DELAY * attempt)
             continue
         except requests.RequestException:
@@ -108,7 +145,6 @@ def _get(url: str) -> str | bytes:
             time.sleep(DELAY * attempt)
             continue
         r.raise_for_status()
-        time.sleep(DELAY)
         return r.content
     raise RuntimeError(f"EDGAR 重试 {RETRIES} 次仍失败：{url}")
 
