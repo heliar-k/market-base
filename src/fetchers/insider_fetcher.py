@@ -164,10 +164,12 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
         seen = _existing_accessions(path)
         new = skipped = 0
         rows: list[dict] = []
-        for acc, fdate in _recent_form4(cik, cutoff):
-            if acc in seen:
-                skipped += 1
-                continue
+        recent = _recent_form4(cik, cutoff)
+        todo = [(acc, fdate) for acc, fdate in recent if acc not in seen]
+        skipped = len(recent) - len(todo)
+        # 逐标的报进度：EDGAR 单请求可能卡到几十秒，没有这行日志就看不出是在跑还是卡住
+        logger.info("%s: 待抓 %d 条 filing", sc.name, len(todo))
+        for acc, fdate in todo:
             url = _ownership_xml_url(cik, acc)
             if url is None:
                 logger.warning("%s: %s 无 ownership XML，跳过", sc.name, acc)
@@ -202,6 +204,7 @@ def fetch_insider(symbols: list[str] | None = None, days: int = 730) -> dict[str
                 sort_by=["filing_date", "transaction_date"],
             )
             new = len(df)
+        logger.info("%s: 新增 %d 行（已有 %d）", sc.name, new, skipped)
         result[sc.name] = (new, skipped)
     return result
 
