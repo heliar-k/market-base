@@ -727,7 +727,6 @@ MUU,Direxion Daily MU Bull 2X ETF,leveraged_inverse
 MUY,YieldMax MU Option Income Strategy ETF,factor_income
 MUYY,GraniteShares YieldBOOST MU ETF,broad
 MVLL,GraniteShares 2x Long MRVL Daily ETF,leveraged_inverse
-MYCF,State Street My2026 Corporate Bond ETF,bond
 MYCG,State Street My2027 Corporate Bond ETF,bond
 MYCH,State Street My2028 Corporate Bond ETF,bond
 MYCI,State Street My2029 Corporate Bond ETF,bond
@@ -744,7 +743,6 @@ MYHC,State Street My2029 High Yield Corporate Bond ETF,bond
 MYHD,State Street My2030 High Yield Corporate Bond ETF,bond
 MYHE,State Street My2031 High Yield Corporate Bond ETF,bond
 MYHF,State Street My2032 High Yield Corporate Bond ETF,bond
-MYMF,State Street My2026 Municipal Bond ETF,bond
 MYMG,State Street My2027 Municipal Bond ETF,bond
 MYMH,State Street My2028 Municipal Bond ETF,bond
 MYMI,State Street My2029 Municipal Bond ETF,bond
@@ -3517,6 +3515,7 @@ JHHY,John Hancock High Yield ETF,bond
 JHID,John Hancock International High Dividend ETF,factor_income
 JHLN,John Hancock Global Senior Loan ETF,broad
 JHMB,John Hancock Mortgage-Backed Securities ETF,broad
+JHMC,John Hancock Multi Asset Credit ETF,bond
 JHMD,John Hancock Multifactor Developed International ETF,global
 JHML,John Hancock Multifactor Large Cap ETF,broad
 JHMM,John Hancock Multifactor Mid Cap ETF,broad
@@ -4476,6 +4475,7 @@ QBSF,AllianzIM U.S. Equity Buffer15 ETF,broad
 QBSV,AllianzIM U.S Equity Buffer5 ETF,broad
 QBTX,Tradr 2X Long QBTS Daily ETF,leveraged_inverse
 QBUL,TrueShares Quarterly Bull Hedge ETF,broad
+QC,Roundhill Quantum Computing ETF,broad
 QCAP,FT Vest Nasdaq-100 Conservative Buffer ETF - April,broad
 QCJA,FT Vest Nasdaq-100 Conservative Buffer ETF - January,broad
 QCJL,FT Vest Nasdaq-100 Conservative Buffer ETF - July,broad
@@ -5068,6 +5068,7 @@ STOT,State Street DoubleLine Short Duration Total Return Tactical ETF,broad
 STOX,Horizon Core Equity ETF,broad
 STPZ,PIMCO 1-5 Year U.S. TIPS Index Exchange-Traded Fund,broad
 STRN,SMART Trend 25 ETF,broad
+STSY,iShares Systematic Treasury Active ETF,bond
 STXD,Strive 1000 Dividend Growth ETF,factor_income
 STXE,Strive Emerging Markets Ex-China ETF,global
 STXF,Strive 500 ETF,broad
@@ -5601,6 +5602,7 @@ WMTI,REX WMT Growth & Income ETF,factor_income
 WNDR,Corgi Travel & Leisure ETF,broad
 WNTR,YieldMax MSTR Short Option Income Strategy ETF,factor_income
 WOMN,Impact Shares Women's Empowerment ETF,broad
+WQLC,Wermers Quantitative U.S. Large Cap ETF,broad
 WQTM,WisdomTree Quantum Computing Fund,broad
 WR,Corgi U.S. War Machine ETF,broad
 WSDB,Weitz Short Duration Bond ETF,bond
