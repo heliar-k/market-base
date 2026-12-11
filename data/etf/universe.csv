@@ -1703,6 +1703,7 @@ BINT,Bluemonte Global Equity ETF,broad
 BINV,Brandes International ETF,global
 BITB,Bitwise Bitcoin ETF,crypto
 BITC,Bitwise Trendwise Bitcoin and Treasuries Rotation Strategy ETF,crypto
+BITH,3x Bitcoin ETF,crypto
 BITI,ProShares Short Bitcoin ETF,crypto
 BITO,ProShares Bitcoin ETF,crypto
 BITQ,Bitwise Crypto Industry Innovators ETF,crypto
@@ -1872,6 +1873,7 @@ CAS,Simplify China A Shares PLUS Income ETF,factor_income
 CATF,American Century California Municipal Bond ETF,bond
 CATG,Leverage Shares 2X Long CAT Daily ETF,leveraged_inverse
 CAUG,Corgi U.S. Equities 15% Structured Buffer ETF - August Series,broad
+CAV,VanEck California 0-5 Year Muni Ladder ETF,broad
 CAYN,Calamos Least-Of Autocallable Income ETF,factor_income
 CBIL,Corgi 3-12 Month T-Bill ETF,broad
 CBLS,Clough Hedged Equity ETF,broad
@@ -2109,7 +2111,9 @@ CVSM,CresAlta Small and Mid-Cap ETF,broad
 CVY,Invesco Zacks Multi-Asset Income ETF,factor_income
 CWB,State Street SPDR Bloomberg Convertible Securities ETF,broad
 CWEB,Direxion Daily CSI China Internet Index Bull 2X ETF,global
+CWEM,Causeway Emerging Markets Equity ETF,global
 CWI,State Street SPDR MSCI ACWI ex-US ETF,global
+CWIE,Causeway International Equity ETF,global
 CWS,AdvisorShares Focused Equity ETF,broad
 CWVX,Tradr 2X Long CRWV Daily ETF,leveraged_inverse
 CXRN,Teucrium 2x Daily Corn ETF,leveraged_inverse
@@ -2356,6 +2360,7 @@ DVYE,iShares Emerging Markets Dividend Index Fund Exchange Traded Fund,factor_in
 DWLD,Davis Select Worldwide ETF,global
 DWM,WisdomTree International Equity Fund,global
 DWMF,WisdomTree International Multifactor Fund,global
+DWTS,"Medium-Term Senior Notes, Series N, REX 3x Inverse Crude Oil No K-1 ETNs linked to the MerQube WTI Crude Futures Enhanced Index due December 7, 2046",commodity
 DWWN,Principal Long Duration ETF,broad
 DWX,State Street SPDR S&P International Dividend ETF,factor_income
 DXD,ProShares UltraShort Dow30,leveraged_inverse
@@ -2514,6 +2519,7 @@ ETFT,Fundsmith Equity ETF,broad
 ETH,Grayscale Ethereum Staking Mini ETF Shares,crypto
 ETHD,ProShares UltraShort Ether ETF,leveraged_inverse
 ETHE,Grayscale Ethereum Staking ETF Shares,crypto
+ETHK,3x Ether ETF,leveraged_inverse
 ETHO,Amplify Etho Climate Leadership U.S. ETF,broad
 ETHT,ProShares Ultra Ether ETF,broad
 ETHU,2x Ether ETF,leveraged_inverse
@@ -2882,7 +2888,6 @@ GARA,Guinness Atkinson Real Assets Income ETF,factor_income
 GARP,iShares MSCI USA Quality GARP ETF,factor_income
 GASZ,Corgi Natural Gas Power & Turbines ETF,commodity
 GAUG,FT Vest U.S. Equity Moderate Buffer ETF - August,broad
-GBHI,Gabelli High Income ETF,factor_income
 GBIL,Goldman Sachs Access Treasury 0-1 Year ETF,bond
 GBND,Goldman Sachs Core Bond ETF,bond
 GBTC,Grayscale Bitcoin Trust (BTC),crypto
@@ -2948,6 +2953,7 @@ GLBL,Pacer MSCI World Industry Advantage ETF,global
 GLD,SPDR Gold Shares,commodity
 GLDM,SPDR Gold MiniShares Trust,commodity
 GLDN,Nicholas Gold Income ETF,commodity
+GLDU,3x Gold ETF,commodity
 GLDW,Roundhill Gold WeeklyPay ETF,commodity
 GLIN,VanEck India Growth Leaders ETF,global
 GLIX,Lazard Listed Infrastructure ETF,broad
@@ -4029,6 +4035,7 @@ NANC,Subversive Congressional Democrats Trading ETF,broad
 NANR,State Street SPDR S&P North American Natural Resources ETF,broad
 NAPR,Innovator Growth-100 Power Buffer ETF - April,high_beta
 NASA,Tema Space Innovators ETF,theme
+NATX,3x Natural Gas ETF,commodity
 NAUG,Innovator Growth-100 Power Buffer ETF - August,high_beta
 NBCE,Neuberger China Equity ETF,global
 NBCM,Neuberger Commodity Strategy ETF,commodity
@@ -4156,6 +4163,7 @@ NYF,iShares New York Muni Bond ETF,bond
 NYM,AB New York Intermediate Municipal ETF,bond
 NYNY,Corgi NYC Based ETF,broad
 NYSX,Global X NYSE 100 ETF,broad
+NYV,VanEck New York 0-5 Year Muni Ladder ETF,broad
 NYYY,xETFs NVDA Daily Income ETF,factor_income
 OACP,OneAscent Core Plus Bond ETF,bond
 OAEM,OneAscent Emerging Markets ETF,global
@@ -4197,6 +4205,7 @@ OILD,MicroSectors Oil & Gas Exp. & Prod. -3x Inverse Leveraged ETN,commodity
 OILK,ProShares K-1 Free Crude Oil ETF,commodity
 OILT,Texas Capital Texas Oil Index ETF,commodity
 OILU,MicroSectors Oil & Gas Exp. & Prod. 3x Leveraged ETN,commodity
+OILY,3x Crude Oil ETF,commodity
 OKLC,Corgi OKLO 2x Daily ETF,leveraged_inverse
 OMAH,VistaShares Target 15 Berkshire Select Income ETF,factor_income
 OMFL,Invesco Russell 1000 Dynamic Multifactor ETF,broad
@@ -4396,6 +4405,7 @@ PRAM,Defiance Memory & Photonics ETF,broad
 PRAY,FIS Christian Stock Fund,broad
 PRCS,Parnassus Core Select ETF,broad
 PREF,Principal Spectrum Preferred Securities Active ETF,broad
+PREI,PGIM US Real Estate ETF,broad
 PRF,Invesco RAFI US 1000 ETF,broad
 PRFD,PIMCO Preferred and Capital Securities Active Exchange-Traded Fund,broad
 PRIV,State Street IG Public & Private Credit ETF,bond
@@ -4898,6 +4908,7 @@ SLON,ProShares Ultra Solana ETF,broad
 SLTY,YieldMax Ultra Short Option Income Strategy ETF,factor_income
 SLV,iShares Silver Trust,commodity
 SLVI,NEOS Silver High Income ETF,commodity
+SLVK,3x Silver ETF,commodity
 SLVP,iShares MSCI Global Silver and Metals Miners ETF,commodity
 SLVX,Nicholas Silver Income ETF,commodity
 SLVY,FT Vest Silver Strategy & Target Income ETF,commodity
@@ -5437,6 +5448,7 @@ UUUC,Corgi UUUU 2x Daily ETF,leveraged_inverse
 UVIX,2x Long VIX Futures ETF,currency
 UVXY,ProShares Ultra VIX Short Term Futures ETF,currency
 UWM,ProShares Ultra Russell2000,broad
+UWTU,"Medium-Term Senior Notes, Series N, REX 3x Long Crude Oil No K-1 ETNs linked to the MerQube WTI Crude Futures Enhanced Index due December 7, 2046",commodity
 UX,Roundhill Uranium ETF,commodity
 UXAP,FT Vest U.S. Equity Uncapped Accelerator ETF - April,broad
 UXI,ProShares Ultra Industrials,broad
@@ -5555,6 +5567,7 @@ VUSB,Vanguard Ultra-Short Bond ETF,bond
 VUSE,Vident U.S. Equity Strategy ETF,broad
 VUSG,Vanguard Wellington U.S. Growth Active ETF,high_beta
 VUSI,Voya Ultra Short Income ETF,factor_income
+VUSM,Vanguard U.S. Small-Mid Cap Active ETF,broad
 VUSV,Vanguard Wellington U.S. Value Active ETF,factor_income
 VV,Vanguard Morningstar Large-Cap ETF,broad
 VVPL,Vulcan Value Partners ETF,factor_income
