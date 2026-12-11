@@ -119,6 +119,21 @@ def test_latest_row_missing_columns(tmp_path):
     assert check_latest_complete(path) == ["VIX", "SKEW", "VIX_TERM_SLOPE"]
 
 
+def test_ceased_index_not_counted_as_missing(tmp_path):
+    """已终止的指数（VXNG）列保留历史但不会再更新，不得当成缺列。"""
+    path = _write_volatility(
+        tmp_path,
+        {"VIX": [17.2, 18.1], "VXNG": [76.9, None], "SKEW": [151.03, 149.37]},
+        ["2026-12-03", "2026-12-07"],
+    )
+    assert check_latest_complete(path) == []
+
+
+def test_ceased_index_not_in_urls():
+    assert "VXNG" not in cboe_fetcher.CBOE_URLS
+    assert cboe_fetcher.CBOE_CEASED == frozenset({"VXNG"})
+
+
 def test_cboe_urls_include_dispersion_and_correlation():
     assert {"DSPX", "VIXEQ", "COR1M", "COR3M"}.issubset(cboe_fetcher.CBOE_URLS.keys())
 

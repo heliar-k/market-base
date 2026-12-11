@@ -70,6 +70,13 @@ class TestIndicesTable:
         for sym in ("DSPX", "VIXEQ", "COR1M", "COR3M"):
             assert by[sym] == "dispersion"
 
+    def test_ceased_index_renders_blank(self):
+        """已终止的指数（VXNG）不再当当日读数：value 与全部变化量置 None。"""
+        rows = _indices_table(_cboe_frame(), pd.DataFrame(), _barchart_frame())
+        vxng = next(r for r in rows if r["symbol"] == "VXNG")
+        assert vxng["value"] is None
+        assert all(vxng[k] is None for k in ("chg1d", "chg5d", "chg1m", "chg1y"))
+
     def test_vxv_maps_to_vix3m(self):
         """VXV 行取 VIX3M 列（别名映射，VXV 官方列 2017 年停更）。"""
         cboe = _cboe_frame()
@@ -196,7 +203,7 @@ class TestSignalsAndRisk:
                     "VXN",
                     "VTLT",
                     "MOVE",
-                    "VXNG",
+                    "GVZ",
                     "OVX",
                     "VXHY",
                     "VEEM",

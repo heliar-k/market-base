@@ -43,6 +43,7 @@ class Check(TypedDict):
     kind="csv"      取单个 CSV 的末观测日（column 缺省用首列）
     kind="json_dir" 取目录下文件名里的最新日期（{YYYYMMDD}.json 快照）
     kind="csv_dir_globs" 同 json_dir，但扫目录下 *.csv（raw_{sym}_{YYYYMMDD}.csv）
+    kind="kalshi_forward" 合约在交易看 CSV 末行，全部结算后看同目录 kalshi_status.json
     kind="ahead"    日历型：末行日期必须领先今天至少 budget 天
     """
 
@@ -244,7 +245,12 @@ CHECKS: list[Check] = [
     _c("data/compute/quotes.csv", 4, "Vast 算力盘口快照"),
     # 周频：最坏情况跨周末 7 天 + 源改写延迟，预算 12 天仍能抓住连续两周停更
     _c("data/compute/market_weekly.csv", 12, "GetDeploying 周频算力中位"),
-    _c("data/compute/forward_curve.csv", 4, "Kalshi 算力远期阶梯（合约集体结算时会停更）"),
+    _c(
+        "data/compute/forward_curve.csv",
+        4,
+        "Kalshi 算力远期阶梯（合约全部结算后按抓取状态判定）",
+        kind="kalshi_forward",
+    ),
     _c("data/compute/list_prices.csv", 10, "AWS/Azure GPU 挂牌价"),
 ]
 
@@ -320,6 +326,31 @@ def _last_csv_date(path: Path, column: str | None, require: str | None = None) -
 _XNYS = None
 
 
+def _kalshi_forward_date(fwd: Path, today: date | None) -> date | None:
+    """Kalshi 阶梯的可用最新日：有在交易合约时看 CSV 末行，全部结算后看抓取状态。
+
+    fetch_kalshi 在合约集体结算时不写 CSV（源侧确实没有可入库的档位），此时新鲜度由
+    kalshi_status.json 的 last_checked 承担——抓取任务真的停摆时它同样会过期，断言仍有效。
+    """
+    csv_date = _last_csv_date(fwd, None) if fwd.exists() else None
+    status_path = fwd.with_name("kalshi_status.json")
+    if not status_path.exists():
+        return csv_date
+    try:
+        status = json.loads(status_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return csv_date
+    if status.get("state") != "no_active":
+        return csv_date
+    try:
+        checked = datetime.strptime(str(status.get("last_checked")), "%Y-%m-%d").date()
+    except ValueError:
+        return csv_date
+    if today is not None and checked > today:
+        return today
+    return checked
+
+
 def _trading_days(last: date, today: date) -> int:
     """落后交易日数：只数 XNYS 场次，周末与假日不计（预算按交易日计的数据集用）。"""
     global _XNYS
@@ -341,6 +372,8 @@ def latest(path: Path, chk: Check, today: date | None = None) -> date | None:
         from .options_structure import SYMBOLS
 
         return _oldest_symbol_date([p.name for p in path.glob("*.csv")], today, SYMBOLS)
+    if chk["kind"] == "kalshi_forward":
+        return _kalshi_forward_date(path, today)
     if not path.exists():
         return None
     return _last_csv_date(path, chk.get("column"), chk.get("require"))

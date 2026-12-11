@@ -5,6 +5,7 @@ _release_dates 的混时区串），都用注入的 checks 跑，不碰真实 da
 另盖占位行检测（us_indices_placeholder_msg）：交叉 ETF 打桩，不碰网络。
 """
 
+import json
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
@@ -134,6 +135,58 @@ def test_json_dir_uses_filename_date(tmp_path):
     chk = {"path": "snap", "kind": "json_dir", "budget": 6, "note": "x"}
     rows = audit(tmp_path, date(2026, 9, 5), [chk])
     assert rows[0][0] == "ok" and rows[0][2] == 1
+
+
+_KALSHI_CHK = {
+    "path": "data/compute/forward_curve.csv",
+    "kind": "kalshi_forward",
+    "budget": 4,
+    "note": "x",
+}
+
+
+def _kalshi(root, csv_dates: list[str], state: str | None = None, checked: str = "") -> None:
+    d = root / "data/compute"
+    d.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"date": csv_dates, "forward": ["2027-08-01"] * len(csv_dates)}).to_csv(
+        d / "forward_curve.csv", index=False
+    )
+    if state is not None:
+        (d / "kalshi_status.json").write_text(
+            json.dumps({"last_checked": checked, "active_strikes": 0, "state": state}),
+            encoding="utf-8",
+        )
+
+
+def test_kalshi_forward_live_uses_csv_date(tmp_path):
+    _kalshi(tmp_path, ["2026-08-31"], state="live", checked="2026-09-05")
+    rows = audit(tmp_path, date(2026, 9, 5), [_KALSHI_CHK])
+    assert rows[0][0] == "STALE" and rows[0][2] == 5
+
+
+def test_kalshi_forward_settled_uses_status_date(tmp_path):
+    """合约集体结算后 CSV 按设计停写，新鲜度由抓取状态承担。"""
+    _kalshi(tmp_path, ["2026-09-01"], state="no_active", checked="2026-09-05")
+    rows = audit(tmp_path, date(2026, 9, 5), [_KALSHI_CHK])
+    assert rows[0][0] == "ok" and rows[0][2] == 0
+
+
+def test_kalshi_forward_settled_still_flags_when_fetch_stops(tmp_path):
+    _kalshi(tmp_path, ["2026-09-01"], state="no_active", checked="2026-08-20")
+    rows = audit(tmp_path, date(2026, 9, 5), [_KALSHI_CHK])
+    assert rows[0][0] == "STALE" and rows[0][2] == 16
+
+
+def test_kalshi_forward_future_status_clamped_to_today(tmp_path):
+    _kalshi(tmp_path, ["2026-09-01"], state="no_active", checked="2026-09-09")
+    rows = audit(tmp_path, date(2026, 9, 5), [_KALSHI_CHK])
+    assert rows[0][0] == "ok" and rows[0][2] == 0
+
+
+def test_kalshi_forward_without_status_falls_back_to_csv(tmp_path):
+    _kalshi(tmp_path, ["2026-08-31"])
+    rows = audit(tmp_path, date(2026, 9, 5), [_KALSHI_CHK])
+    assert rows[0][0] == "STALE" and rows[0][2] == 5
 
 
 def test_csv_dir_globs_reads_raw_chain_filename_date(tmp_path, monkeypatch):

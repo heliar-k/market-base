@@ -208,7 +208,7 @@ VXHY 取官方 VXHYG（HYG 版），VEWZ 取官方 VXEWZ。
 | `VXTH` | Tail Hedge 指数（2007-01 起） |
 | `VTLT` | 20Y 国债波动率（官方 VXTLT，2004-01 起） |
 | `VXGO` / `VXGS` / `VXAP` / `VXAZ` / `VXIB` | 个股波动率（Google/高盛/Apple/Amazon/IBM，2011-01 起） |
-| `VXNG` | 天然气波动率（官方 VXUNG，2020-11 起） |
+| `VXNG` | 天然气波动率（官方 VXUNG，2020-11 起；**2026-12-07 终止发布**，源文件停在 2026-12-03，列保留历史不再拉取，见 `config.CBOE_CEASED`） |
 | `VXEEM` | 新兴市场 ETF 波动率（官方 VXEEM，2011-03 起） |
 | `VXHY` | 高收益债波动率（官方 VXHYG，HYG 版，2015-04 起；原 VXHY 指数 2019 停发） |
 | `VEWZ` | 巴西 ETF 波动率（官方 VXEWZ，2011-03 起） |
@@ -219,7 +219,7 @@ VXHY 取官方 VXHYG（HYG 版），VEWZ 取官方 VXEWZ。
 |---|---|---|
 | VXMT（中期 VIX） | `VIX6M` | 同一指数（官方定义 6 个月 SPX 波动率），数值已验证一致 |
 | VXV（3 个月 VIX） | `VIX3M` | 同一指数（2018 更名），重叠期数值 diff=0；CBOE 已从 CDN 删除 `VXV_History.csv`，本库不写 VXV 列 |
-| VXNG（天然气） | `VXNG`（官方 VXUNG） | timsun 显示名 vs 官方代码，数值已验证一致 |
+| VXNG（天然气） | `VXNG`（官方 VXUNG） | timsun 显示名 vs 官方代码，数值已验证一致；该指数已于 2026-12-07 终止 |
 | VEEM（新兴市场） | `VXEEM` | timsun 显示名 vs 官方代码，数值已验证一致 |
 
 > 无免费历史源（CDN 403，Yahoo/FRED/stooq 均验证无）：VXMO（Standard Monthly VIX，

@@ -18,7 +18,9 @@ Fetch CBOE volatility data: OVX, VIX1D/9D, VIX, VIX3M/6M/1Y, SKEW, term structur
     VXMO（标准月度）、VXEF（EFA）——免费源均无历史，由 barchart_vol_fetcher
     逐日快照积累；VXHY 原指数 2019 停发，用 VXHYG（HYG 版）替代。
   别名（2026-08-06 调研确认，详见 DATA_CATALOG）：VXMT≡VIX6M、VXV≡VIX3M、
-    VXNG≡VXUNG、VEEM≡VXEEM（timsun 显示名 vs 官方代码，数值已验证一致）。
+    VEEM≡VXEEM（timsun 显示名 vs 官方代码，数值已验证一致）。
+  VXNG（官方 VXUNG）已终止：CBOE 2026-10-12 发起终止咨询，2026-12-07 开盘前停止发布，
+    源文件停在 2026-12-03；列保留历史，不再拉取（见 config.CBOE_CEASED）。
 
 每次运行都拉源全量历史并 upsert：忘记运行几天，下次跑自动补齐缺失日期。
 """
@@ -35,6 +37,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from ..clock import et_today
+from ..config import CBOE_CEASED
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +84,6 @@ CBOE_URLS = {
     "VXAZ": _CSV + "VXAZN_History.csv",  # Amazon（官方 VXAZN）
     "VXIB": _CSV + "VXIBM_History.csv",  # IBM（官方 VXIBM）
     # ── 调研补充（2026-08-06，见 DATA_CATALOG 别名表）──
-    "VXNG": _CSV + "VXUNG_History.csv",  # 天然气（timsun 名 VXNG，官方 VXUNG，2020-11 起）
     "VXEEM": _CSV + "VXEEM_History.csv",  # 新兴市场 VIX（EEM 期权版，2011-03 起；
     #   timsun 面板的 VEEM（EWZ 版）无免费源，VXEEM 为近似替代）
     # ── 补充（2026-08-15，dashboard 30 指数对齐）──
@@ -285,13 +287,16 @@ def fetch_cboe_put_call(
 
 
 def check_latest_complete(path: Path) -> list[str]:
-    """最新观测日缺值的指标名（派生列 VIX_TERM_SLOPE 跟随 VIX / VIX9D 一起缺）。"""
+    """最新观测日缺值的指标名（派生列 VIX_TERM_SLOPE 跟随 VIX / VIX9D 一起缺）。
+
+    已终止的指数（config.CBOE_CEASED）不算缺列：它们按设计不会再出现在最新观测日。
+    """
     if not path.exists():
         return ["文件不存在"]
     df = pd.read_csv(path, index_col="date")
     if df.empty:
         return ["空文件"]
-    return list(df.columns[df.iloc[-1].isna()])
+    return [c for c in df.columns[df.iloc[-1].isna()] if c not in CBOE_CEASED]
 
 
 if __name__ == "__main__":

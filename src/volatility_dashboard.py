@@ -23,7 +23,7 @@ from __future__ import annotations
 import pandas as pd
 
 from src.analysis_utils import chg_pct, latest, read_csv_or_empty
-from src.config import ROOT
+from src.config import CBOE_CEASED, ROOT
 from src.llm import rewrite_sections
 from src.volatility_analysis import ZONES, term_structure
 
@@ -133,6 +133,10 @@ def _indices_table(cboe: pd.DataFrame, yf: pd.DataFrame, bc: pd.DataFrame) -> li
             # cboe 序列按交易日一行、与 volatility_analysis 同一算法 → 自算优先（两页同口径）；
             # 快照类源见 _chg 的 official_first 说明
             row[key] = _chg(s, n, fb, official_first=src != "cboe")
+        if symbol in CBOE_CEASED:
+            # 已终止的指数：本地序列停在终止日，读数与变化量一律不给（前端渲染「—」）
+            for key in ("value", *_CHG_N):
+                row[key] = None
         rows.append(row)
     return rows
 
@@ -229,7 +233,7 @@ def _signals(rows: list[dict]) -> list[dict]:
 _RISK_PAIRS = [
     ("权益", "VXD", "VXN", "判断 SPX/NDX 保护是否开始重新定价"),
     ("利率", "VTLT", "MOVE", "确认是否由久期/政策路径冲击驱动"),
-    ("商品", "VXNG", "OVX", "观察能源与贵金属是否成为风险源"),
+    ("商品", "GVZ", "OVX", "观察能源与贵金属是否成为风险源"),
     ("信用", "VXHY", "VXHY", "检验风险是否向融资与信用扩散"),
     ("外汇 / 新兴市场", "VEEM", "VEWZ", "检查美元和海外风险是否确认"),
     ("尾部保护", "VOLI", "VXTH", "评估保护需求与保险成本"),

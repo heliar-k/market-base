@@ -129,6 +129,12 @@ CN_AI_SUPPLY_CHAIN = {
 }
 CHINEXT_CODE = "399006"
 
+# CBOE 已终止发布的波动率指数：列只保留终止前的历史，时效断言不再要求它出现在
+# 最新观测日，面板也不把它当当日读数。
+# VXNG（官方 VXUNG）：CBOE 2026-10-12 发起终止咨询，2026-12-07 开盘前停止计算，
+# 源文件停在 2026-12-03。
+CBOE_CEASED: frozenset[str] = frozenset({"VXNG"})
+
 
 def _to_legacy_dict(sc: SymbolConfig, kind: str) -> dict:
     """将 SymbolConfig 转为 ibkr_fetcher 兼容的 dict 格式。"""
