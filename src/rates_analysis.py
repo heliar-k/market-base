@@ -21,7 +21,7 @@ import pandas as pd
 
 from src.analysis_utils import read_csv_or_empty as _read
 from src.config import ROOT, TERM_SERIES
-from src.llm import generate_narrative, llm_enabled
+from src.llm import generate_narrative, llm_cache_only, llm_enabled
 
 TENORS = ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y"]
 
@@ -673,9 +673,15 @@ def _llm_generate() -> dict | None:
         return None
     yc = yield_curve_analysis()
     rule = overview_analysis()
+    yc_facts = {
+        "as_of": yc.get("as_of"),
+        "shape": yc.get("shape"),
+        "driver": yc.get("driver"),
+        "spreads": yc.get("spreads"),
+    }
     payload = {
         "sections": rule["sections"],
-        "yield_curve_facts": yc,
+        "yield_curve_facts": yc_facts,
     }
     out = generate_narrative("rates", payload, _RATES_PROMPT_HINT)
     if out is None:
@@ -691,13 +697,13 @@ def generate_analysis() -> dict:
     """利率研判统一入口：LLM 优先（env 未配 key 或故障则回落规则引擎）。
 
     返回 {generator, overview: {...}, yield_curve: {...}}。generator ∈
-    llm / rules-fallback（LLM 已启用但回落）/ rules（未接入）。
+    llm / rules-fallback（LLM 已启用但回落）/ rules（未接入或盘中只读缓存跳过）。
     """
     if _LLM_ENABLED:
         llm_out = _llm_generate()
         if llm_out is not None:
             return {**llm_out, "generator": "llm"}
-        if llm_enabled():
+        if llm_enabled() and not llm_cache_only():
             # key 配了但调用/校验失败：标记回落态（前端徽章橙色「已回落规则引擎」）
             return {
                 "generator": "rules-fallback",

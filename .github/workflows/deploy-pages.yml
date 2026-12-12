@@ -26,7 +26,12 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/deploy-pages.yml"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      refresh_llm:
+        description: "Allow calling LLM API on cache miss (false = cache-only, used by intraday-refresh)"
+        type: boolean
+        default: true
 
 # 数据 push 与手动 push 接近时串行执行，避免两个部署互相覆盖
 concurrency:
@@ -102,6 +107,7 @@ jobs:
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_THINKING: ${{ vars.LLM_THINKING }}
+          LLM_CACHE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.refresh_llm == false && '1' || '' }}
 
       - name: Snapshot LLM cache hash (after)
         id: llm_cache_after

@@ -1079,14 +1079,14 @@ class TestCorrAlertsHysteresis:
             ]
         )
         _patch_alerts(monkeypatch, f)
-        titles = [a["title"] for a in assets_analysis._corr_alerts()]
+        titles = [a["title"] for a in assets_analysis.corr_alerts()]
         assert any("60/40" in t for t in titles)
 
     def test_edge_band_no_previous_stays_off(self, monkeypatch):
         # 今日 0.2999 + 无前日记录 → 不报（宁漏报不误报）
         f = _alerts_frame([{"date": "2026-10-15", "SPX_TLT_30d": 0.2999}])
         _patch_alerts(monkeypatch, f)
-        assert assets_analysis._corr_alerts() == []
+        assert assets_analysis.corr_alerts() == []
 
     def test_release_below_band(self, monkeypatch):
         # 前日触发，今日回落到 0.20（< release）→ 解除
@@ -1097,7 +1097,7 @@ class TestCorrAlertsHysteresis:
             ]
         )
         _patch_alerts(monkeypatch, f)
-        assert assets_analysis._corr_alerts() == []
+        assert assets_analysis.corr_alerts() == []
 
     def test_direction_follows_current_sign(self, monkeypatch):
         # 中间带粘持的是「是否报警」，方向文案仍由当日符号决定：正 → 失效警告
@@ -1108,7 +1108,7 @@ class TestCorrAlertsHysteresis:
             ]
         )
         _patch_alerts(monkeypatch, f)
-        alerts = assets_analysis._corr_alerts()
+        alerts = assets_analysis.corr_alerts()
         titles = [a["title"] for a in alerts]
         assert any("正相关" in t and "失效" in t for t in titles)
         assert alerts[0]["topics"] == ["assets", "rates"]
@@ -1117,14 +1117,14 @@ class TestCorrAlertsHysteresis:
         # 股债负相关是常态对冲结构，不把专题卡染成橙色警告
         f = _alerts_frame([{"date": "2026-10-15", "SPX_TLT_30d": -0.38}])
         _patch_alerts(monkeypatch, f)
-        alerts = assets_analysis._corr_alerts()
+        alerts = assets_analysis.corr_alerts()
         assert len(alerts) == 1
         assert "对冲属性回归" in alerts[0]["title"]
         assert alerts[0]["topics"] == []
 
     def test_real_data_runs(self):
         # 真数据烟囱：不抛异常即可（阈值边缘由上面单测覆盖）
-        assert isinstance(assets_analysis._corr_alerts(), list)
+        assert isinstance(assets_analysis.corr_alerts(), list)
 
 
 class TestOptionsBoardWheel:

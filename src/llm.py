@@ -77,8 +77,84 @@ def llm_enabled() -> bool:
     return bool(os.environ.get("LLM_API_KEY"))
 
 
+def llm_cache_only() -> bool:
+    """只读缓存模式（LLM_CACHE_ONLY=1）：盘中高频部署复用已缓存叙事，未命中不发 API 请求。"""
+    return os.environ.get("LLM_CACHE_ONLY", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+_STATS_KEYS = (
+    "cache_hits",
+    "cache_only_skips",
+    "calls",
+    "fallbacks",
+    "prompt_tokens",
+    "cache_hit_tokens",
+    "completion_tokens",
+    "reasoning_tokens",
+)
+_STATS: dict[str, int] = {k: 0 for k in _STATS_KEYS}
+
+
+def reset_stats() -> None:
+    """清零当前进程的 LLM 调用统计。"""
+    for k in _STATS_KEYS:
+        _STATS[k] = 0
+
+
+def get_stats() -> dict[str, int]:
+    """返回当前进程的 LLM 调用统计快照。"""
+    return dict(_STATS)
+
+
+def format_stats() -> str | None:
+    """将本轮统计格式化为单行汇总；若全程未触发任何模块则返回 None。"""
+    total = (
+        _STATS["cache_hits"] + _STATS["cache_only_skips"] + _STATS["calls"] + _STATS["fallbacks"]
+    )
+    if total == 0:
+        return None
+    parts = [
+        f"calls={_STATS['calls']}",
+        f"cache_hits={_STATS['cache_hits']}",
+    ]
+    if _STATS["cache_only_skips"]:
+        parts.append(f"cache_only_skips={_STATS['cache_only_skips']}")
+    if _STATS["fallbacks"]:
+        parts.append(f"fallbacks={_STATS['fallbacks']}")
+    if _STATS["prompt_tokens"] or _STATS["completion_tokens"]:
+        tok = (
+            f"in={_STATS['prompt_tokens']}(hit={_STATS['cache_hit_tokens']}) "
+            f"out={_STATS['completion_tokens']}"
+        )
+        if _STATS["reasoning_tokens"]:
+            tok += f"(reason={_STATS['reasoning_tokens']})"
+        parts.append(tok)
+    return "LLM 用量汇总：" + " · ".join(parts)
+
+
+def _record_usage(module: str, body: dict) -> None:
+    """累加并输出单次请求的 token 消耗（兼容不含 usage 的响应）。"""
+    _STATS["calls"] += 1
+    usage = body.get("usage")
+    if not isinstance(usage, dict):
+        print(f"[LLM] {module}: api ok")
+        return
+    p_tok = int(usage.get("prompt_tokens") or 0)
+    c_tok = int(usage.get("completion_tokens") or 0)
+    h_tok = int(usage.get("prompt_cache_hit_tokens") or 0)
+    details = usage.get("completion_tokens_details")
+    r_tok = int(details.get("reasoning_tokens") or 0) if isinstance(details, dict) else 0
+    _STATS["prompt_tokens"] += p_tok
+    _STATS["completion_tokens"] += c_tok
+    _STATS["cache_hit_tokens"] += h_tok
+    _STATS["reasoning_tokens"] += r_tok
+    extra = f", reason={r_tok}" if r_tok else ""
+    print(f"[LLM] {module}: api ok (in={p_tok}, hit={h_tok}, out={c_tok}{extra})")
+
+
 def _fallback(module: str, reason: str) -> None:
     """stderr 标记。deploy-pages.yml 的 CI 告警 grep `LLM_FALLBACK`，勿改格式。"""
+    _STATS["fallbacks"] += 1
     print(f"LLM_FALLBACK: {module}: {reason}", file=sys.stderr)
 
 
@@ -162,11 +238,17 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
                 out = json.loads(cache.read_text())
                 if validate_sections(out["sections"], payload) is None:
                     _cache_prune(module)
+                    _STATS["cache_hits"] += 1
+                    print(f"[LLM] {module}: cache hit")
                     return out  # 缓存只存校验过的输出，double-check 防手改缓存文件
             else:
                 _cache_prune(module)
         except Exception:  # noqa: BLE001 缓存坏了当 miss
             pass
+    if llm_cache_only():
+        _STATS["cache_only_skips"] += 1
+        print(f"[LLM] {module}: cache-only skip")
+        return None
     try:
         # 思考模式与 chat 侧共用一个开关；关掉时 temperature=0 才真正生效
         _mode = _thinking_mode()
@@ -191,7 +273,8 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
             timeout=_TIMEOUT,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
+        body = resp.json()
+        content = body["choices"][0]["message"]["content"]
         # 剥 markdown 围栏（未实现 JSON mode 的 OpenAI 兼容商也能用）
         content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
         out = json.loads(content)["sections"]
@@ -201,6 +284,7 @@ def generate_narrative(module: str, payload: dict, prompt_hint: str) -> dict | N
     if (err := validate_sections(out, payload)) is not None:
         _fallback(module, err)
         return None
+    _record_usage(module, body)
     result = {"sections": out}
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -226,4 +310,6 @@ def rewrite_sections(
     out = generate_narrative(module, payload, prompt_hint)
     if out is not None:
         return out["sections"], "llm"
+    if llm_cache_only():
+        return sections, "rules"
     return sections, "rules-fallback"

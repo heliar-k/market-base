@@ -17,9 +17,10 @@ CI_GREP = "grep -q LLM_FALLBACK /tmp/export.log"  # deploy-pages.yml 侧的标�
 
 
 class FakeResp:
-    def __init__(self, content: str, status: int = 200):
+    def __init__(self, content: str, status: int = 200, usage: dict | None = None):
         self._content = content
         self.status_code = status
+        self._usage = usage
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
@@ -28,7 +29,10 @@ class FakeResp:
             raise requests.HTTPError(f"{self.status_code}")
 
     def json(self) -> dict:
-        return {"choices": [{"message": {"content": self._content}}]}
+        body: dict = {"choices": [{"message": {"content": self._content}}]}
+        if self._usage is not None:
+            body["usage"] = self._usage
+        return body
 
 
 def _payload() -> dict:
@@ -371,3 +375,126 @@ def test_topic_modules_llm_three_states(
     out_fb = fn()
     assert gen_getter(out_fb) == "rules-fallback"
     assert text_getter(out_fb) == text_getter(out_rules)
+
+
+# ── 只读缓存模式（LLM_CACHE_ONLY=1，供盘中刷新跳过 API 调用）────────────────
+
+
+def test_cache_only_uses_cache_and_skips_http_without_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, capsys
+) -> None:
+    import src.daily_brief as db
+    import src.llm as llm_mod
+    import src.rates_analysis as ra
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-test")
+    monkeypatch.setattr(llm_mod, "ROOT", tmp_path)
+    llm_mod.reset_stats()
+
+    # 先在常规模式写入一条精确缓存
+    with _post(_ok_content()) as mocked:
+        first = generate_narrative("rates", _payload(), "hint")
+        assert first is not None
+        assert mocked.call_count == 1
+
+    # 切入只读缓存模式：命中缓存直接返回，未命中跳过且不打 LLM_FALLBACK
+    monkeypatch.setenv("LLM_CACHE_ONLY", "1")
+    with _post(_ok_content()) as mocked:
+        hit = generate_narrative("rates", _payload(), "hint")
+        miss = generate_narrative("rates", _payload(), "different-hint")
+        secs, gen = llm_mod.rewrite_sections("credit", _payload()["sections"], "hint")
+        rates_out = ra.generate_analysis()
+        brief_out = db.generate_daily_brief()
+
+    assert hit == first
+    assert miss is None
+    assert mocked.call_count == 0
+    assert gen == "rules"
+    assert secs == _payload()["sections"]
+    assert rates_out["generator"] == "rules"
+    assert brief_out["generator"] == "rules"
+    assert "LLM_FALLBACK" not in capsys.readouterr().err
+
+
+def test_usage_stats_recording_and_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, capsys
+) -> None:
+    import src.llm as llm_mod
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-test")
+    monkeypatch.delenv("LLM_CACHE_ONLY", raising=False)
+    monkeypatch.setattr(llm_mod, "ROOT", tmp_path)
+    llm_mod.reset_stats()
+
+    usage = {
+        "prompt_tokens": 1200,
+        "prompt_cache_hit_tokens": 400,
+        "completion_tokens": 950,
+        "completion_tokens_details": {"reasoning_tokens": 600},
+    }
+    with patch("src.llm.requests.post", return_value=FakeResp(_ok_content(), usage=usage)):
+        assert generate_narrative("rates", _payload(), "hint") is not None
+        assert generate_narrative("rates", _payload(), "hint") is not None  # 第二次命中缓存
+
+    stats = llm_mod.get_stats()
+    assert stats["calls"] == 1
+    assert stats["cache_hits"] == 1
+    assert stats["prompt_tokens"] == 1200
+    assert stats["cache_hit_tokens"] == 400
+    assert stats["completion_tokens"] == 950
+    assert stats["reasoning_tokens"] == 600
+    summary = llm_mod.format_stats()
+    assert summary is not None
+    assert "calls=1" in summary
+    assert "cache_hits=1" in summary
+    assert "out=950(reason=600)" in summary
+    out = capsys.readouterr().out
+    assert "[LLM] rates: api ok (in=1200, hit=400, out=950, reason=600)" in out
+    assert "[LLM] rates: cache hit" in out
+
+
+def test_daily_brief_alerts_bypass_assets_overview(monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.assets_analysis as aa
+    import src.daily_brief as db
+
+    def _boom():
+        raise AssertionError("daily_brief._alerts() 不应触发 assets_analysis.overview()")
+
+    monkeypatch.setattr(aa, "overview", _boom)
+    monkeypatch.setattr(aa, "corr_alerts", lambda: [{"title": "测试报警", "topics": ["assets"]}])
+    assert db._alerts() == [{"title": "测试报警", "topics": ["assets"]}]
+
+
+def test_rates_llm_payload_uses_compact_yield_curve_facts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.rates_analysis as ra
+
+    captured: dict = {}
+
+    def _fake_gen(module: str, payload: dict, hint: str) -> dict:
+        captured["payload"] = payload
+        return {"sections": payload["sections"]}
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-test")
+    monkeypatch.setattr(ra, "generate_narrative", _fake_gen)
+    out = ra.generate_analysis()
+    assert out["generator"] == "llm"
+    yc_facts = captured["payload"]["yield_curve_facts"]
+    assert set(yc_facts.keys()) == {"as_of", "shape", "driver", "spreads"}
+    assert "global_long_end" not in yc_facts
+    assert "tenors" not in yc_facts
+    # 返回给前端的 yield_curve 保持完整
+    assert "global_long_end" in out["yield_curve"]
+    assert "tenors" in out["yield_curve"]
+
+
+def test_intraday_workflow_passes_refresh_llm_false() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    deploy_yml = (root / ".github/workflows/deploy-pages.yml").read_text()
+    intraday_yml = (root / ".github/workflows/intraday-refresh.yml").read_text()
+    assert "refresh_llm:" in deploy_yml
+    assert "LLM_CACHE_ONLY:" in deploy_yml
+    assert "deploy-pages.yml --ref main -f refresh_llm=false" in intraday_yml

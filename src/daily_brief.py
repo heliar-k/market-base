@@ -15,7 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis_utils import read_csv_or_empty
-from src.llm import generate_narrative, llm_enabled
+from src.llm import generate_narrative, llm_cache_only, llm_enabled
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -194,9 +194,9 @@ def _scenarios(series: dict[str, pd.Series]) -> list[dict]:
 
 def _alerts() -> list[dict]:
     try:
-        from src.assets_analysis import overview as assets_overview
+        from src.assets_analysis import corr_alerts
 
-        return assets_overview().get("alerts") or []
+        return corr_alerts() or []
     except Exception:  # 数据缺失不阻断今日研判
         return []
 
@@ -301,7 +301,6 @@ def _ai_cycle_facts() -> dict | None:
                 "status": layer.get("status"),
                 "triggered": layer.get("triggered"),
                 "present": layer.get("present"),
-                "triggered_signals": hits,
             }
         )
     return {
@@ -532,8 +531,7 @@ def _build_summary_inputs(
             {
                 "title": s["title"],
                 "matched": s["matched"],
-                "evidence": s["evidence"],
-                "refute": s["refute"],
+                **({"evidence": s["evidence"], "refute": s["refute"]} if s.get("matched") else {}),
             }
             for s in scenarios
         ],
@@ -569,7 +567,7 @@ def generate_daily_brief() -> dict:
     if llm_out is not None:
         generator = "llm"
         summary = _sections_to_summary(llm_out["sections"])
-    elif llm_enabled():
+    elif llm_enabled() and not llm_cache_only():
         generator = "rules-fallback"
         summary = _sections_to_summary(rule_sections)
     else:

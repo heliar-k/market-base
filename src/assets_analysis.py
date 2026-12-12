@@ -305,7 +305,7 @@ def overview() -> dict:
 
     # 相关性热力
     out["corr"] = _corr_series()
-    out["alerts"] = _corr_alerts()
+    out["alerts"] = corr_alerts()
     analysis, gen = _rewrite_named_analysis(
         "assets_overview",
         cross_analysis(),
@@ -330,7 +330,7 @@ def _corr_series() -> dict | None:
     }
 
 
-def _corr_alerts() -> list[dict]:
+def corr_alerts() -> list[dict]:
     """跨资产结构报警（迟滞判定，动机同 consensus._band）。
 
     topics = 该报警涉及的首页专题键（home-lines 的 key，如 assets/rates/credit/vol）：

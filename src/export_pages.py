@@ -292,10 +292,15 @@ def main() -> None:
     # 清残留：_safe 跳过的旧 JSON 不能混进下一次 astro build 的产物
     if (SITE / "api").exists():
         shutil.rmtree(SITE / "api")
+    from src.llm import format_stats, reset_stats
+
+    reset_stats()
     print("导出 API JSON → frontend/public/api/（astro build 拷进 dist/）...")
     export_api()
     total = sum(f.stat().st_size for f in (SITE / "api").rglob("*") if f.is_file()) / 1024 / 1024
     print(f"完成：frontend/public/api/ 共 {total:.1f} MB（含未压缩 JSON）")
+    if (llm_summary := format_stats()) is not None:
+        print(llm_summary)
 
     # 出口汇总。`::warning::` / `::error::` 是 GitHub Actions 的注解语法，会挂到
     # run 页面上（本地跑只是多两行文字），比埋在几百行日志里靠谱。
