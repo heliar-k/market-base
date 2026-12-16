@@ -565,7 +565,6 @@ IBGL,iShares iBonds Dec 2055 Term Treasury ETF,bond
 IBGM,iShares iBonds Dec 2056 Term Treasury ETF,bond
 IBIT,iShares Bitcoin Trust ETF,crypto
 IBOT,VanEck Robotics ETF,theme
-IBTG,iShares iBonds Dec 2026 Term Treasury ETF,bond
 IBTH,iShares iBonds Dec 2027 Term Treasury ETF,bond
 IBTI,iShares iBonds Dec 2028 Term Treasury ETF,bond
 IBTJ,iShares iBonds Dec 2029 Term Treasury ETF,bond
@@ -2240,6 +2239,7 @@ DHDG,FT Vest U.S. Equity Quarterly 2.5 to 15 Buffer ETF,broad
 DHLX,Diamond Hill Large Cap Concentrated ETF,broad
 DHS,WisdomTree U.S. High Dividend Fund,factor_income
 DHSB,Day Hagan Smart Buffer ETF,broad
+DI,Corgi Bloomberg 500 Dividend ETF,factor_income
 DIA,State Street SPDR Dow Jones Industrial Average ETF Trust,broad
 DIAL,Columbia Diversified Fixed Income Allocation ETF,factor_income
 DICE,Tema Trading & Prediction Markets ETF,broad
@@ -2490,6 +2490,7 @@ EQIN,Columbia U.S. Equity Income ETF,factor_income
 EQL,ALPS Equal Sector Weight ETF,broad
 EQLT,iShares MSCI Emerging Markets Quality Factor ETF,factor_income
 EQTY,Kovitz Core Equity ETF,broad
+EQW,Corgi Bloomberg 500 Equal Weight ETF,factor_income
 EQWL,Invesco S&P 100 Equal Weight ETF,factor_income
 ERTH,Invesco MSCI Sustainable Future ETF,theme
 ERX,Direxion Energy Bull 2X ETF,commodity
@@ -2688,7 +2689,10 @@ FINT,Frontier Asset Total International Equity ETF,global
 FISR,State Street Fixed Income Sector Rotation ETF,factor_income
 FITE,State Street SPDR S&P Kensho Future Security ETF,broad
 FITZ,Fitz-Gerald Must Have Portfolio ETF,broad
+FIV,Corgi Bloomberg 500 ETF,broad
 FIVA,Fidelity International Value Factor ETF,factor_income
+FIVG,Corgi Bloomberg 500 Growth ETF,high_beta
+FIVV,Corgi Bloomberg 500 Value ETF,factor_income
 FIW,First Trust Water ETF,theme
 FIXP,FolioBeyond Enhanced Fixed Income Premium ETF,factor_income
 FIXT,TCW Core Plus Bond ETF,bond
@@ -3196,7 +3200,6 @@ IAUM,iShares Gold Trust Micro Shares,commodity
 IBCA,iShares iBonds Dec 2035 Term Corporate ETF,bond
 IBCB,iShares iBonds Dec 2036 Term Corporate ETF,bond
 IBD,Inspire Corporate Bond ETF,bond
-IBDR,iShares iBonds Dec 2026 Term Corporate ETF,bond
 IBDS,iShares iBonds Dec 2027 Term Corporate ETF,bond
 IBDT,iShares iBonds Dec 2028 Term Corporate ETF,bond
 IBDU,iShares iBonds Dec 2029 Term Corporate ETF,bond
@@ -3206,7 +3209,6 @@ IBDX,iShares iBonds Dec 2032 Term Corporate ETF,bond
 IBDY,iShares iBonds Dec 2033 Term Corporate ETF,bond
 IBDZ,iShares iBonds Dec 2034 Term Corporate ETF,bond
 IBFR,Innovator International Developed Managed 10 Buffer ETF,global
-IBHF,iShares iBonds 2026 Term High Yield and Income ETF,bond
 IBHG,iShares iBonds 2027 Term High Yield and Income ETF,bond
 IBHH,iShares iBonds 2028 Term High Yield and Income ETF,bond
 IBHI,iShares iBonds 2029 Term High Yield and Income ETF,bond
@@ -3390,6 +3392,7 @@ ISBG,IncomeSTKd 1x Bitcoin & 1x Gold Premium ETF,commodity
 ISCF,iShares International Small-Cap Equity Factor ETF,global
 ISCG,iShares Morningstar Small-Cap Growth ETF,high_beta
 ISCV,iShares Morningstar Small-Cap Value ETF,factor_income
+ISEM,IncomeQ Semiconductor Premium Income ETF,factor_income
 ISEP,Innovator International Developed Power Buffer ETF  September,global
 ISMD,Inspire Small/Mid Cap ETF,broad
 ISMF,iShares Managed Futures Active ETF,currency
@@ -3623,6 +3626,7 @@ KDEC,Innovator U.S. Small Cap Power Buffer ETF - December,broad
 KDEF,PLUS Korea Defense Industry Index ETF,broad
 KDRN,Kingsbarn Tactical Bond ETF,bond
 KDVD,Keeley Dividend ETF,factor_income
+KEI,Kayne Energy Equity ETF,commodity
 KEMQ,KraneShares Public-Private Emerging Markets Internet and Technology ETF,global
 KEMX,KraneShares MSCI Emerging Markets ex China Index ETF,global
 KEO,Kurv Equity Option Income ETF,factor_income
@@ -3630,6 +3634,7 @@ KEYG,Leverage Shares 2X Long KEYS Daily ETF,leveraged_inverse
 KEYX,Corgi KEYS 2x Daily ETF,leveraged_inverse
 KFEB,Innovator U.S. Small Cap Power Buffer ETF - February,broad
 KGLD,Kurv Gold Enhanced Income ETF,commodity
+KGRD,Kayne Power Equity ETF,broad
 KGRN,KraneShares MSCI China Clean Technology Index ETF,global
 KHPI,Kensington Hedged Premium Income ETF,factor_income
 KIE,State Street SPDR S&P Insurance ETF,broad
@@ -3746,6 +3751,7 @@ LLYX,Defiance Daily Target 2X Long LLY ETF,leveraged_inverse
 LMUB,iShares Long-Term National Muni Bond ETF,bond
 LNGX,Global X U.S. Natural Gas ETF,commodity
 LNOK,Defiance Daily Target 2X Long NOK ETF,leveraged_inverse
+LO,Corgi Bloomberg U.S. Low Volatility ETF,factor_income
 LOCT,Innovator Premium Income 15 Buffer ETF - October,factor_income
 LODI,AAM SLC Low Duration Income ETF,factor_income
 LOEV,Harding Loevner International Developed Markets Select Equity ETF,global
@@ -3836,6 +3842,7 @@ MBOX,Freedom Day Dividend ETF,factor_income
 MBSD,Northern Trust Disciplined Duration MBS ETF,broad
 MBSF,Regan Floating Rate MBS ETF,bond
 MBSX,Regan Fixed Rate MBS ETF,broad
+MCA,Corgi Bloomberg U.S. Mid Cap ETF,broad
 MCH,Matthews China Active ETF,global
 MCHG,Leverage Shares 2X Long MCHP Daily ETF,leveraged_inverse
 MCOW,Pacer S&P MidCap 400 Quality FCF Aristocrats ETF,factor_income
@@ -3939,6 +3946,7 @@ MNGZ,Yorkville America 2X Long MANGOS Plus Daily Target ETF,leveraged_inverse
 MNSX,Corgi MNST 2x Daily ETF,leveraged_inverse
 MNVR,Pacer Swan SOS Moderate (November) ETF,broad
 MOAT,VanEck Morningstar Wide Moat ETF,broad
+MOME,Corgi Bloomberg U.S. Momentum ETF,factor_income
 MOO,VanEck Agribusiness ETF,broad
 MORT,VanEck Mortgage REIT Income ETF,factor_income
 MOTG,VanEck Morningstar Global Wide Moat ETF,broad
@@ -3993,6 +4001,7 @@ MTUM,iShares MSCI USA Momentum Factor ETF,factor_income
 MUB,iShares National Muni Bond ETF,bond
 MUG,Leverage Shares 2X Long MU Daily ETF,leveraged_inverse
 MUIB,Direxion MU Defined Income Boost ETF,factor_income
+MUL,Corgi Bloomberg U.S. Multifactor ETF,broad
 MUNA,Northern Trust 2030 Tax-Exempt Distributing Ladder ETF,broad
 MUNB,Northern Trust 2035 Tax-Exempt Distributing Ladder ETF,broad
 MUNC,Northern Trust 2045 Tax-Exempt Distributing Ladder ETF,broad
@@ -4214,6 +4223,7 @@ ONLN,ProShares Online Retail ETF,theme
 ONOF,Global X Adaptive U.S. Risk Management ETF,broad
 ONTX,Corgi ONTO 2x Daily ETF,leveraged_inverse
 ONX,Tradr 2X Long ON Daily ETF,leveraged_inverse
+OOOO,Corgi Bloomberg 3000 ETF,broad
 OOSP,Obra Opportunistic Structured Products ETF,broad
 OPER,ETF ClearShares Ultra-Short Maturity ETF,broad
 OPEX,Tradr 2X Long OPEN Daily ETF,leveraged_inverse
@@ -4550,6 +4560,7 @@ QTJL,Innovator Growth Accelerated Plus ETF - July,high_beta
 QTOC,Innovator Growth Accelerated Plus ETF - October,high_beta
 QTPI,North Square RCIM Tax-Advantaged Preferred and Income Securities ETF,factor_income
 QTUP,Defiance Long Pure Quantum ETF,broad
+QU,Corgi Bloomberg U.S. Quality ETF,factor_income
 QUA,Corgi QBTS 2x Daily ETF,leveraged_inverse
 QUAL,iShares MSCI USA Quality Factor ETF,factor_income
 QUAT,Tradr Triple Threat 2X Long Quantum Daily ETF,leveraged_inverse
@@ -4834,6 +4845,7 @@ SFYF,SoFi Social 50 ETF,broad
 SFYI,SoFi Social 50 Income ETF,factor_income
 SGDJ,Sprott Junior Gold Miners ETF,commodity
 SGDM,Sprott Gold Miners ETF,commodity
+SGIV,Significance Capital Enhanced Alpha ETF,broad
 SGLC,SGI U.S. Large Cap Core ETF,broad
 SGOL,abrdn Physical Gold Shares ETF,commodity
 SGOV,iShares 0-3 Month Treasury Bond ETF,bond
@@ -5253,6 +5265,7 @@ TOGA,Managed Portfolio Series Tremblant Global ETF,broad
 TOK,iShares MSCI Kokusai ETF,theme
 TOLL,Tema Monopolies and Oligopolies ETF,broad
 TOLZ,ProShares DJ Brookfield Global Infrastructure ETF,broad
+TOOO,Corgi Bloomberg 2000 ETF,broad
 TOPC,iShares S&P 500 3% Capped ETF,broad
 TOPT,iShares Top 20 U.S. Stocks ETF,broad
 TOPW,Roundhill Top WeeklyPay ETF,broad
@@ -5629,6 +5642,7 @@ WTRE,WisdomTree New Economy Real Estate Fund,broad
 WTV,WisdomTree U.S. Value Fund,factor_income
 WUGI,AXS Esoterica NextG Economy ETF,broad
 WULX,Tradr 2X Long WULF Daily ETF,leveraged_inverse
+WUN,Corgi Bloomberg U.S. 100 ETF,broad
 WWJD,Inspire International ETF,global
 WX,Corgi All World 2x Daily ETF,global
 WXET,Teucrium 2x Daily Wheat ETF,leveraged_inverse
