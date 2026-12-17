@@ -1583,7 +1583,6 @@ AZTD,Aztlan Global Stock Selection DM SMID ETF,broad
 BAB,Invesco Taxable Municipal Bond ETF,bond
 BABC,Corgi BABA 2x Daily ETF,leveraged_inverse
 BABO,YieldMax BABA Option Income Strategy ETF,factor_income
-BABW,Roundhill BABA WeeklyPay ETF,broad
 BAGX,EA Bridgeway Aggressive Investors ETF,bond
 BAGY,Amplify Bitcoin Max Income Covered Call ETF,crypto
 BAI,iShares A.I. Innovation and Tech Active ETF,high_beta
@@ -1780,7 +1779,6 @@ BRIE,MFS Blended Research International Equity ETF,global
 BRIF,FIS Bright Portfolios Focused Equity ETF,broad
 BRKC,YieldMax BRK.B Option Income Strategy ETF,factor_income
 BRKL,Corgi BRKB 2x Daily ETF,leveraged_inverse
-BRKW,Roundhill BRKB WeeklyPay ETF,broad
 BRLN,iShares Floating Rate Loan Active ETF,bond
 BROL,Baron Risk Optimized Large Cap ETF,broad
 BRSM,MFS Blended Research Small-Mid Cap ETF,broad
@@ -1845,7 +1843,6 @@ BYRE,Principal Real Estate Active Opportunities ETF,broad
 BZQ,ProShares UltraShort MSCI Brazil Capped,leveraged_inverse
 BZZ,Corgi Drones & Urban Air Mobility ETF,theme
 CAAA,First Trust AAA CMBS ETF,broad
-CABZ,"Roundhill Robotaxi, Autonomous Vehicles & Technology ETF",broad
 CAFX,Congress Intermediate Bond ETF,bond
 CAGE,Calamos Autocallable Growth ETF,high_beta
 CAIE,Calamos Autocallable Income ETF,factor_income
@@ -1979,7 +1976,7 @@ CMAY,Corgi U.S. Equities 15% Structured Buffer ETF - May Series,broad
 CMBS,iShares CMBS Bond ETF,bond
 CMCI,VanEck CMCI Commodity Strategy ETF,commodity
 CMDT,PIMCO Commodity and Bond Strategy Active Exchange-Traded Fund,bond
-CMDY,iShares Bloomberg Roll Select Commodity Strategy ETF,commodity
+CMDY,iShares Bloomberg Enhanced Roll Yield Commodity Strategy ETF,commodity
 CMF,iShares California Muni Bond ETF,bond
 CNAV,Mohr Company Nav ETF,broad
 CNBS,Amplify Seymour Cannabis ETF,broad
@@ -2007,7 +2004,6 @@ CORB,AB Core Bond ETF,bond
 CORD,T-REX 2X Inverse CRWV Daily Target ETF,leveraged_inverse
 CORN,Teucrium Corn Fund ETV,broad
 CORP,PIMCO Investment Grade Corporate Bond Exchange-Traded Fund,bond
-COSW,Roundhill COST WeeklyPay ETF,broad
 COWZ,Pacer US Cash Cows 100 ETF,broad
 COZX,Tradr 2X Long CORZ Daily ETF,leveraged_inverse
 CPAI,Counterpoint Quantitative Equity ETF,broad
@@ -2872,6 +2868,7 @@ FXU,First Trust Utilities AlphaDEX Fund,broad
 FXY,Invesco CurrencyShares Japanese Yen Trust,currency
 FXZ,First Trust Materials AlphaDEX Fund,broad
 FYEE,Fidelity Yield Enhanced Equity ETF,broad
+FYEG,Fidelity Yield Enhanced Gold ETF,commodity
 FYLD,Cambria Foreign Shareholder Yield ETF,broad
 GAA,Cambria Global Asset Allocation ETF,broad
 GABF,Gabelli ETFs Trust Gabelli Financial Services Opportunities ETF,broad
@@ -2953,7 +2950,6 @@ GLD,SPDR Gold Shares,commodity
 GLDM,SPDR Gold MiniShares Trust,commodity
 GLDN,Nicholas Gold Income ETF,commodity
 GLDU,3x Gold ETF,commodity
-GLDW,Roundhill Gold WeeklyPay ETF,commodity
 GLIN,VanEck India Growth Leaders ETF,global
 GLIX,Lazard Listed Infrastructure ETF,broad
 GLL,ProShares UltraShort Gold,commodity
@@ -3090,7 +3086,6 @@ HCRB,Hartford Core Bond ETF,bond
 HDEF,Xtrackers MSCI EAFE High Dividend Yield Equity ETF,factor_income
 HDG,ProShares Hedge Replication ETF,broad
 HDGE,Ranger Equity Bear Bear ETF,broad
-HDLB,"ETRACS Monthly Pay 2xLeveraged US High Dividend Low Volatility ETN Series B due September 30, 2044",factor_income
 HDMV,First Trust Horizon Managed Volatility Developed International ETF,global
 HDUS,Hartford Disciplined US Equity ETF,broad
 HDV,iShares Core High Dividend ETF,factor_income
@@ -3509,6 +3504,7 @@ JEDI,Defiance Drone and Modern Warfare ETF,broad
 JELH,Janus Henderson Equity Linked High Income ETF,factor_income
 JELM,Janus Henderson Equity Linked Moderate Income ETF,factor_income
 JEMB,Janus Henderson Emerging Markets Debt Hard Currency ETF,currency
+JEMP,JOHCM Emerging Markets ETF,global
 JEPI,JPMorgan Equity Premium Income ETF,factor_income
 JETD,MAX Airlines -3X Inverse Leveraged ETNs,leveraged_inverse
 JETS,U.S. Global Jets ETF,broad
@@ -3557,6 +3553,7 @@ JNUG,Direxion Daily Junior Gold Miners Index Bull 2X ETF,commodity
 JOBC,Corgi JOBY 2x Daily ETF,leveraged_inverse
 JOBX,Tradr 2X Long JOBY Daily ETF,leveraged_inverse
 JOET,Virtus NYSE Terranova U.S. Quality Momentum ETF,factor_income
+JOHI,JOHCM International Opportunities ETF,global
 JOJO,ATAC Credit Rotation ETF,bond
 JOUL,Corgi High Voltage Grid Equipment ETF,broad
 JPAN,Matthews Japan Active ETF,global
@@ -3812,7 +3809,6 @@ LYRI,Lyrical International Value Equity ETF,factor_income
 LYTE,Roundhill Photonics & Optics ETF,broad
 MADE,iShares U.S. Manufacturing ETF,broad
 MAGA,Truth Social America First ETF,broad
-MAGC,Roundhill China Magnificent Seven ETF,global
 MAGG,Madison Aggregate Bond ETF,bond
 MAGP,Roundhill Magnificent Seven Plus ETF,broad
 MAGS,Roundhill Magnificent Seven ETF,broad
@@ -4070,13 +4066,11 @@ NECK,xETFs AI Bottlenecks ETF,theme
 NEHI,NEOS Ethereum High Income ETF,crypto
 NELS,Nelson Select ETF,broad
 NEMD,Neuberger Emerging Markets Debt Hard Currency ETF,currency
-NERD,Roundhill Video Games ETF,broad
 NETL,Colterpoint Net Lease Real Estate ETF,broad
 NFEB,Innovator Growth-100 Power Buffer ETF - February,high_beta
 NFLP,Kurv Yield Premium Strategy Netflix (NFLX) ETF,broad
 NFLT,Virtus Newfleet Multi-Sector Bond ETF,bond
 NFLU,T-Rex 2X Long NFLX Daily Target ETF,leveraged_inverse
-NFLW,Roundhill NFLX WeeklyPay ETF,broad
 NFLY,YieldMax NFLX Option Income Strategy ETF,factor_income
 NFRA,Northern Trust STOXX Global Broad Infrastructure ETF,broad
 NFX,Corgi NFLX 2x Daily ETF,leveraged_inverse
@@ -5333,7 +5327,6 @@ TSRS,Truth Social American Red State REITs ETF,broad
 TSSD,Truth Social American Security & Defense ETF,broad
 TSXD,Direxion Daily Semiconductors Top 5 Bear 2X ETF,leveraged_inverse
 TSXU,Direxion Daily Semiconductors Top 5 Bull 2X ETF,leveraged_inverse
-TSYW,Roundhill Treasury Bond WeeklyPay ETF,bond
 TTDU,T-REX 2X Long TTD Daily Target ETF,leveraged_inverse
 TTMX,Tradr 2X Long TTMI Daily ETF,leveraged_inverse
 TTOP,21Shares FTSE Crypto 10 Index ETF,crypto
@@ -5361,7 +5354,6 @@ TZA,Direxion Small Cap Bear 3X ETF,leveraged_inverse
 UAPR,Innovator U.S. Equity Ultra Buffer ETF - April,broad
 UAUG,Innovator U.S. Equity Ultra Buffer ETF - August,broad
 UB,Corgi FTSE U.S. Treasury Bond ETF,bond
-UBEW,Roundhill UBER WeeklyPay ETF,broad
 UBIQ,AAM Ubiquitous ETF,broad
 UBOT,"Direxion Daily Robotics, Artificial Intelligence & Automation Index Bull 2X ETF",leveraged_inverse
 UBR,ProShares Ultra MSCI Brazil Capped,broad
@@ -5398,7 +5390,6 @@ UMI,USCF Midstream Energy Income Fund ETF,commodity
 UN,Corgi UNH 2x Daily ETF,leveraged_inverse
 UNG,United States Natural Gas Fund LP,commodity
 UNHU,Direxion Daily UNH Bull 2X ETF,leveraged_inverse
-UNHW,Roundhill UNH WeeklyPay ETF,broad
 UNL,United States 12 Month Natural Gas Fund,commodity
 UNOV,Innovator U.S. Equity Ultra Buffer ETF - November,broad
 UNX,Tradr 2X Long U Daily ETF,leveraged_inverse
@@ -5460,7 +5451,6 @@ UVIX,2x Long VIX Futures ETF,currency
 UVXY,ProShares Ultra VIX Short Term Futures ETF,currency
 UWM,ProShares Ultra Russell2000,broad
 UWTU,"Medium-Term Senior Notes, Series N, REX 3x Long Crude Oil No K-1 ETNs linked to the MerQube WTI Crude Futures Enhanced Index due December 7, 2046",commodity
-UX,Roundhill Uranium ETF,commodity
 UXAP,FT Vest U.S. Equity Uncapped Accelerator ETF - April,broad
 UXI,ProShares Ultra Industrials,broad
 UXJA,FT Vest U.S. Equity Uncapped Accelerator ETF - January,broad
@@ -5585,6 +5575,7 @@ VWO,Vanguard FTSE Emerging Markets ETF,global
 VXF,Vanguard Extended Market ETF,broad
 VYLD,"Inverse VIX Short-Term Futures ETNs due March 22, 2045",currency
 VYM,Vanguard High Dividend Yield ETF,factor_income
+WAGI,WisdomTree AI Infrastructure Fund,theme
 WAGN,Pabrai Wagons ETF,theme
 WANT,Direxion Daily Consumer Discretionary Bull 3X ETF,leveraged_inverse
 WAR,U.S. Global Technology and Aerospace & Defense ETF,theme
@@ -5616,7 +5607,6 @@ WEAT,Teucrium Wheat Fund ETV,broad
 WEBL,Direxion Daily Dow Jones Internet Bull 3X ETF,leveraged_inverse
 WEBS,Direxion Daily Dow Jones Internet Bear 3X ETF,leveraged_inverse
 WEBX,Corgi Chinese Internet 2x Daily ETF,leveraged_inverse
-WEED,Roundhill Cannabis ETF,broad
 WEEK,Roundhill Weekly T-Bill ETF,broad
 WEEL,Peerless Option Income Wheel ETF,factor_income
 WELD,Tema U.S. Manufacturing & Reshoring ETF,broad
@@ -5670,7 +5660,6 @@ XBIX,Corgi U.S. Biotech 2x Daily ETF,leveraged_inverse
 XBJA,Innovator U.S. Equity Accelerated 9 Buffer ETF - January,broad
 XBJL,Innovator U.S. Equity Accelerated 9 Buffer ETF - July,broad
 XBOC,Innovator U.S. Equity Accelerated 9 Buffer ETF - October,broad
-XBOX,Roundhill Ultra Short Duration No Dividend Target ETF,factor_income
 XC,WisdomTree True Emerging Markets Fund,global
 XCCC,BondBloxx CCC-Rated USD High Yield Corporate Bond ETF,bond
 XCEM,Columbia EM Core ex-China ETF,global
