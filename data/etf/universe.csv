@@ -130,6 +130,7 @@ BEDY,BNY Mellon Enhanced Dividend and Income ETF,factor_income
 BEEX,The Beehive ETF,broad
 BEEZ,Honeytree U.S. Equity ETF,broad
 BEG,Leverage Shares 2x Long BE Daily ETF,leveraged_inverse
+BELW,Airo Bellwether ETF,theme
 BESO,GSR Crypto Core3 ETF,crypto
 BFLX,iShares Flexible Equity Active ETF,broad
 BGCG,Baillie Gifford International Concentrated Growth ETF,global
@@ -978,6 +979,7 @@ RTYY,GraniteShares YieldBoost RIOT ETF,broad
 RUNN,Running Oak Efficient Growth ETF,high_beta
 RUSC,Russell Investments U.S. Small Cap Equity ETF,broad
 RVNL,GraniteShares 2x Long RIVN Daily ETF,leveraged_inverse
+RW,Rainwater Equity ETF,theme
 RWIN,Rayliant NxtGen Multifactor International Equity ETF,global
 SARK,Tradr 1X Short Innovation Daily ETF,high_beta
 SCA,GraniteShares Autocallable SMCI ETF,broad
@@ -1643,7 +1645,6 @@ BCSM,Baron SMID Cap ETF,broad
 BCUS,Bancreek U.S. Large Cap ETF,broad
 BD,Russell Investments Core Plus Bond ETF,bond
 BDBT,Bluemonte Core Bond ETF,bond
-BDCX,"ETRACS Quarterly Pay 1.5x Leveraged MarketVector BDC Liquid Index ETN due June 10, 2050",broad
 BDEC,Innovator U.S. Equity Buffer ETF - December,broad
 BDIV,AAM Brentview Dividend Growth ETF,factor_income
 BDRY,Breakwave Dry Bulk Shipping ETF,broad
@@ -1897,7 +1898,6 @@ CDNG,Leverage Shares 2X Long CDNS Daily ETF,leveraged_inverse
 CDPI,Columbia High Dividend Premium Income ETF,factor_income
 CDX,Simplify High Yield ETF,bond
 CEF,Sprott Physical Gold and Silver Trust Units,commodity
-CEFD,ETRACS Monthly Pay 1.5X Leveraged Closed-End Fund Index ETN,broad
 CEFS,Saba Opportunistically Hedged Closed-End Funds ETF,broad
 CEFZ,RiverNorth Active Income ETF,factor_income
 CEGX,Tradr 2X Long CEG Daily ETF,leveraged_inverse
@@ -3277,7 +3277,6 @@ IEUR,iShares Core MSCI Europe ETF,currency
 IEV,iShares Europe ETF,currency
 IEZ,iShares U.S. Oil Equipment & Services ETF,commodity
 IFEB,Innovator International Developed Power Buffer ETF  February,global
-IFED,ETRACS IFED Invest with the Fed TR Index ETN,broad
 IFLN,Invesco Bloomberg Enhanced Fallen Angels ETF,broad
 IFLR,Innovator International Developed Managed Floor ETF,global
 IFRA,iShares U.S. Infrastructure ETF,broad
@@ -3916,7 +3915,6 @@ MLN,VanEck Long Muni ETF,broad
 MLPA,Global X MLP ETF,broad
 MLPD,Global X MLP & Energy Infrastructure Covered Call ETF,commodity
 MLPI,NEOS MLP & Energy Infrastructure High Income ETF,commodity
-MLPR,ETRACS Quarterly Pay 1.5X Leveraged Alerian MLP Index ETN,broad
 MLPX,Global X MLP & Energy Infrastructure ETF,commodity
 MLRG,iShares MSCI USA ETF,broad
 MLRX,iShares MSCI USA Select Screened ETF,broad
@@ -4021,7 +4019,6 @@ MVFD,Monarch Volume Factor Dividend Tree Index ETF,factor_income
 MVFG,Monarch Volume Factor Global Unconstrained Index ETF,theme
 MVPA,Miller Value Partners Appreciation ETF,factor_income
 MVPL,Miller Value Partners Leverage ETF,factor_income
-MVRL,ETRACS Monthly Pay 1.5X Leveraged Mortgage REIT ETN,broad
 MVV,ProShares Ultra MidCap400,broad
 MWHS,Skylar Electricity Futures ETF,currency
 MXI,iShares Global Materials ETF,broad
@@ -4712,7 +4709,6 @@ RTRE,Rareview Total Return Bond ETF,bond
 RULE,Adaptive Core ETF,broad
 RVER,Trenchless Fund ETF,broad
 RVNU,Xtrackers Municipal Infrastructure Revenue Bond Active ETF,bond
-RW,Rainwater Equity ETF,theme
 RWEM,Rayliant Wilshire NxtGen Emerging Markets Equity ETF,global
 RWJ,Invesco S&P SmallCap 600 Revenue ETF,broad
 RWK,Invesco S&P MidCap 400 Revenue ETF,broad
