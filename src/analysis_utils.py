@@ -5,6 +5,7 @@
 语义不同，合并会改变行为。
 """
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -107,3 +108,67 @@ def zone(v: float, zones: list[tuple[str, float, float, ...]]) -> str:
         if lo <= v < hi:
             return label
     return zones[-1][0]
+
+
+_EXCHANGE_CALENDARS: dict[str, object] = {}
+
+
+def sessions_since(last: date, today: date, calendar: str = "XNYS") -> int:
+    """按指定交易所日历（XNYS / XSHG / XHKG）计算 last 之后到 today 的交易场次数。"""
+    if today <= last:
+        return 0
+    cal = _EXCHANGE_CALENDARS.get(calendar)
+    if cal is None:
+        import exchange_calendars as xcals
+
+        cal = xcals.get_calendar(calendar)
+        _EXCHANGE_CALENDARS[calendar] = cal
+    return len(cal.sessions_in_range(last + timedelta(days=1), today))
+
+
+def round_opt(val: object, digits: int = 2) -> float | None:
+    """可选数值四舍五入，缺失返回 None。"""
+    if val is None or pd.isna(val):
+        return None
+    return round(float(val), digits)
+
+
+def clean_series(df: pd.DataFrame, col: str) -> pd.Series:
+    """提取数值序列并去空升序排列；缺失列返回空 Series。"""
+    if df.empty or col not in df.columns:
+        return pd.Series(dtype="float64")
+    return pd.to_numeric(df[col], errors="coerce").dropna().sort_index()
+
+
+def series_pairs(s: pd.Series, limit: int = 365, digits: int = 2) -> list[list[object]]:
+    """时间序列转 [[ISO日期, 数值], ...] 列表供 ECharts type:'time' 消费。"""
+    s = pd.to_numeric(s, errors="coerce").dropna().sort_index()
+    return [[dt.strftime("%Y-%m-%d"), round(float(v), digits)] for dt, v in s.tail(limit).items()]
+
+
+def value_days_ago(s: pd.Series, days: int) -> float | None:
+    """取距离序列末日至少 days 个自然日之前最近一条有效观测值。"""
+    if s.empty:
+        return None
+    sub = s.loc[: s.index[-1] - pd.Timedelta(days=days)]
+    return float(sub.iloc[-1]) if not sub.empty else None
+
+
+def month_change(s: pd.Series, months: int = 3) -> float | None:
+    """按自然月对齐计算末值相对精确 months 个月前的变动（缺对应基期月返回 None）。"""
+    if s.empty:
+        return None
+    s = s.dropna().sort_index()
+    by_period = {pd.Timestamp(dt).to_period("M"): float(v) for dt, v in s.items()}
+    latest_p = pd.Timestamp(s.index[-1]).to_period("M")
+    base_val = by_period.get(latest_p - months)
+    if base_val is None:
+        return None
+    return round(by_period[latest_p] - base_val, 2)
+
+
+def pct_rank(s: pd.Series, min_obs: int = 20) -> float | None:
+    """当前末值在序列内的历史分位（0–100，<= 口径），样本不足返回 None。"""
+    if len(s) < min_obs:
+        return None
+    return round(float((s <= s.iloc[-1]).mean() * 100.0), 1)

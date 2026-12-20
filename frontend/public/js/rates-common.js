@@ -334,6 +334,19 @@ const R = {
     Kalshi: 'disc',
     Vast: 'proxy',
     GetDeploying: 'est',
+    // 中国宏观与资产工作台
+    中债登: 'disc',
+    中国货币网: 'disc',
+    中国人民银行: 'disc',
+    海关总署: 'disc',
+    中证指数: 'disc',
+    国证指数: 'disc',
+    腾讯行情: 'disc',
+    'Yahoo Finance': 'disc',
+    中国市场: 'est',
+    中国宏观: 'disc',
+    美国宏观: 'est',
+    全球资产: 'disc',
   },
 
   // 页头时效标签唯一写入处（组装走 asOf，徽章按 TIERS 表挂）。

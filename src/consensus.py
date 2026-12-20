@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.analysis_utils import read_csv_or_empty
+from src.analysis_utils import month_change, read_csv_or_empty, sessions_since
 from src.macro import derive_macro
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +53,21 @@ SPREAD_2S10S_ON, SPREAD_2S10S_OFF = 30.0, 0.0  # 2s10s 水平（bp）
 DFII10_CHG_BP = 15.0  # 10Y TIPS 1M 变化（bp）
 TGA_CHG_B = 50.0  # TGA 1M 变化（十亿美元）
 
+# 中国市场卡阈值
+CN_TURNOVER_ON, CN_TURNOVER_OFF = 1.15, 0.85  # 两市成交额 MA5 / MA60
+CN_BREADTH_ON, CN_BREADTH_OFF = 75.0, 25.0  # 8 大宽基站上 MA60 占比 %
+CN_USDCNH_ON, CN_USDCNH_OFF = -0.03, 0.05  # USDCNH 近 1M 变化（负=人民币走强=on）
+CN_CREDIT_SPREAD_ON_BP, CN_CREDIT_SPREAD_OFF_BP = -5.0, 10.0  # 3Y AAA 中票利差 1M 变化 bp
+
+# 中国宏观卡阈值
+CN_FDR_SPREAD_ON_BP, CN_FDR_SPREAD_OFF_BP = -5.0, 15.0  # FDR007 − 政策逆回购利率 5D 均值 bp
+CN_CURVE_ON_BP, CN_CURVE_OFF_BP = 45.0, 15.0  # 中债 2s10s（或 1s10s）bp
+CN_US_SPREAD_CHG_BP = 15.0  # 中美 10Y 利差 1M 变化 bp
+CN_TSF_CHG_PP = 0.2  # 社融存量同比 3M 变化 pp
+CN_M1M2_CHG_PP = 0.5  # M1−M2 剪刀差 3M 变化 pp
+CN_PMI_ON, CN_PMI_OFF = 50.2, 49.5  # 制造业 PMI 水平
+STALE_MONTHLY_DAYS = 45  # 月频中国宏观成员票龄上限（日历日）
+
 # 状态词（CONTEXT.md 词汇表同步；两卡共用「分歧/数据不足」）
 MKT_ON, MKT_OFF = "确认 risk-on", "确认 risk-off"
 MAC_ON, MAC_OFF = "确认宽松", "确认紧缩"
@@ -72,6 +87,18 @@ PAGE_LINKS = {
     "曲线": "/rates/yield-curve/",
     "实际利率": "/rates/",
     "财政": "/treasury/",
+    "A股趋势": "/china/a-shares.html",
+    "离岸趋势": "/china/hk-adr.html",
+    "两市交投": "/china/equities/",
+    "宽基广度": "/china/a-shares.html",
+    "汇率约束": "/assets/fx.html",
+    "境内信用利差": "/china/rates/",
+    "中国政策利率": "/china/liquidity/",
+    "银行间资金": "/china/liquidity/",
+    "中债曲线": "/china/rates/",
+    "中美利差": "/china/rates/",
+    "社融与货币": "/china/credit/",
+    "PMI景气": "/china/growth/",
 }
 
 
@@ -152,10 +179,34 @@ def _member(name: str, subs: list[dict]) -> dict:
     return {"name": name, "vote": vote, "present": True, "subs": subs, "as_of": as_of}
 
 
+def _age_sessions(as_of: str, today: date, calendar: str) -> int:
+    """按指定交易所日历（XNYS/XSHG/XHKG）计算 as_of 之后到 today 的交易日数。"""
+    try:
+        d0 = pd.Timestamp(as_of).date()
+    except (TypeError, ValueError):
+        return STALE_BUS_DAYS + 1
+    return sessions_since(d0, today, calendar=calendar)
+
+
 def _apply_staleness(members: list[dict], today: date) -> None:
     """票龄超限的成员就地标记为缺席（vote/present 归零，stale 注记）。"""
     for m in members:
-        if m["as_of"] and _age_bus_days(m["as_of"], today) > STALE_BUS_DAYS:
+        as_of = m.get("as_of")
+        if not as_of:
+            continue
+        max_days = m.get("max_age_days")
+        cal = m.get("calendar")
+        if max_days is not None:
+            try:
+                age = (today - pd.Timestamp(as_of).date()).days
+            except (TypeError, ValueError):
+                age = int(max_days) + 1
+            stale = age > int(max_days)
+        elif cal:
+            stale = _age_sessions(as_of, today, str(cal)) > STALE_BUS_DAYS
+        else:
+            stale = _age_bus_days(as_of, today) > STALE_BUS_DAYS
+        if stale:
             m["vote"] = None
             m["present"] = False
             m["stale"] = True
@@ -382,65 +433,367 @@ def _x_tga(liq: pd.DataFrame) -> dict:
     return _member("财政", [sub])
 
 
+# ── 中国市场卡成员 ──
+
+
+def _with_meta(m: dict, *, calendar: str | None = None, max_age_days: int | None = None) -> dict:
+    if calendar is not None:
+        m["calendar"] = calendar
+    if max_age_days is not None:
+        m["max_age_days"] = max_age_days
+    return m
+
+
+def _cn_index_trend(name: str, rel_path: str, calendar: str) -> dict:
+    df = read_csv_or_empty(ROOT / rel_path)
+    close = _col(df, "close")
+    if close is None or len(close) < 60:
+        empty = _member(name, [_sub("收盘 vs MA60", None, None, None)])
+        return _with_meta(empty, calendar=calendar)
+    ma20, ma60 = close.rolling(20).mean(), close.rolling(60).mean()
+    c, m20, m60 = float(close.iloc[-1]), float(ma20.iloc[-1]), float(ma60.iloc[-1])
+    as_of = str(close.index[-1].date())
+    return _with_meta(
+        _member(
+            name,
+            [
+                _sub("收盘 vs MA60", c > m60, round(c - m60, 1), as_of),
+                _sub("MA20 vs MA60", m20 > m60, round(m20 - m60, 1), as_of),
+            ],
+        ),
+        calendar=calendar,
+    )
+
+
+def _cn_m_turnover() -> dict:
+    sh = read_csv_or_empty(ROOT / "data/china/indices/000001.SS.csv")
+    sz = read_csv_or_empty(ROOT / "data/china/indices/399001.SZ.csv")
+    s_sh, s_sz = _col(sh, "amount"), _col(sz, "amount")
+    if s_sh is None or s_sz is None:
+        empty = _member("两市交投", [_sub("成交额 MA5/MA60", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    tot = (s_sh + s_sz).dropna().sort_index()
+    if len(tot) < 60:
+        empty = _member("两市交投", [_sub("成交额 MA5/MA60", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    ratio = float(tot.tail(5).mean() / tot.tail(60).mean())
+    vote = _band(ratio, CN_TURNOVER_ON, CN_TURNOVER_OFF, high_is_on=True)
+    sub = _sub("成交额 MA5/MA60", vote, round(ratio, 2), str(tot.index[-1].date()))
+    return _with_meta(_member("两市交投", [sub]), calendar="XSHG")
+
+
+def _cn_m_breadth() -> dict:
+    from src.config import CN_BROAD_INDICES
+
+    above = 0
+    total = 0
+    dates: list[str] = []
+    for code in CN_BROAD_INDICES:
+        df = read_csv_or_empty(ROOT / f"data/china/indices/{code}.csv")
+        close = _col(df, "close")
+        if close is None or len(close) < 60:
+            continue
+        total += 1
+        dates.append(str(close.index[-1].date()))
+        if float(close.iloc[-1]) > float(close.rolling(60).mean().iloc[-1]):
+            above += 1
+    if total == 0:
+        empty = _member("宽基广度", [_sub("宽基站上 MA60", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    pct = round(above / total * 100.0, 1)
+    vote = _band(pct, CN_BREADTH_ON, CN_BREADTH_OFF, high_is_on=True)
+    return _with_meta(
+        _member("宽基广度", [_sub("宽基站上 MA60", vote, pct, max(dates))]),
+        calendar="XSHG",
+    )
+
+
+def _cn_m_fx() -> dict:
+    fx = read_csv_or_empty(ROOT / "data/fx/fx_pairs.csv")
+    s = _col(fx, "USDCNH")
+    if s is None:
+        empty = _member("汇率约束", [_sub("USDCNH 1M", None, None, None)])
+        return _with_meta(empty, calendar="XNYS")
+    chg = _chg(s)
+    vote = _band(chg, CN_USDCNH_ON, CN_USDCNH_OFF, high_is_on=False) if chg is not None else None
+    val = round(chg, 3) if chg is not None else None
+    return _with_meta(
+        _member("汇率约束", [_sub("USDCNH 1M", vote, val, str(s.index[-1].date()))]),
+        calendar="XNYS",
+    )
+
+
+def _cn_m_credit_spread(cgb: pd.DataFrame) -> dict:
+    cp3, g3 = _col(cgb, "aaa_cp_3y"), _col(cgb, "cgb_3y")
+    if cp3 is None or g3 is None:
+        empty = _member("境内信用利差", [_sub("3Y AAA 利差 1M", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    sp = (cp3 - g3).dropna() * 100.0
+    chg = _chg(sp)
+    vote = (
+        _band(chg, CN_CREDIT_SPREAD_ON_BP, CN_CREDIT_SPREAD_OFF_BP, high_is_on=False)
+        if chg is not None
+        else None
+    )
+    val = round(chg, 1) if chg is not None else None
+    return _with_meta(
+        _member("境内信用利差", [_sub("3Y AAA 利差 1M", vote, val, str(sp.index[-1].date()))]),
+        calendar="XSHG",
+    )
+
+
+# ── 中国宏观卡成员 ──
+
+
+def _cn_x_policy(ib: pd.DataFrame, omo: pd.DataFrame) -> dict:
+    subs: list[dict] = []
+    lpr = _col(ib, "lpr_1y")
+    if lpr is not None:
+        chg90 = _chg(lpr, days=90)
+        vote = (
+            True
+            if (chg90 is not None and chg90 < 0)
+            else (False if (chg90 is not None and chg90 > 0) else None)
+        )
+        subs.append(
+            _sub(
+                "1Y LPR 3M",
+                vote,
+                round(chg90 * 100, 1) if chg90 is not None else None,
+                str(lpr.index[-1].date()),
+            )
+        )
+    r7 = _col(omo, "omo_7d_rate")
+    r_on = _col(omo, "omo_on_rate")
+    pol = r7 if r7 is not None else r_on
+    if pol is not None:
+        # OMO 历史不足 90 自然日时按当前已知窗口首尾比对，确保调息动作立即可见且不恒为 None
+        chg_pol = _chg(pol, days=90)
+        if chg_pol is None and len(pol) >= 2:
+            chg_pol = float(pol.iloc[-1] - pol.iloc[0])
+        vote = (
+            True
+            if (chg_pol is not None and chg_pol < 0)
+            else (False if (chg_pol is not None and chg_pol > 0) else None)
+        )
+        subs.append(
+            _sub("逆回购利率", vote, round(float(pol.iloc[-1]), 2), str(pol.index[-1].date()))
+        )
+    if not subs:
+        subs.append(_sub("1Y LPR 3M", None, None, None))
+    return _with_meta(_member("中国政策利率", subs), calendar="XSHG")
+
+
+def _cn_x_interbank(ib: pd.DataFrame, omo: pd.DataFrame) -> dict:
+    fdr = _col(ib, "fdr007")
+    r7 = _col(omo, "omo_7d_rate")
+    r_on = _col(omo, "omo_on_rate")
+    pol = r7 if r7 is not None else r_on
+    if fdr is None or pol is None:
+        empty = _member("银行间资金", [_sub("FDR007−逆回购", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    ma5 = float(fdr.tail(5).mean())
+    sp_bp = round((ma5 - float(pol.iloc[-1])) * 100.0, 1)
+    vote = _band(sp_bp, CN_FDR_SPREAD_ON_BP, CN_FDR_SPREAD_OFF_BP, high_is_on=False)
+    return _with_meta(
+        _member("银行间资金", [_sub("FDR007−逆回购", vote, sp_bp, str(fdr.index[-1].date()))]),
+        calendar="XSHG",
+    )
+
+
+def _cn_x_curve(cgb: pd.DataFrame) -> dict:
+    s10 = _col(cgb, "cgb_10y")
+    s2 = _col(cgb, "cgb_2y")
+    s1 = _col(cgb, "cgb_1y")
+    short = s2 if (s2 is not None and s10 is not None and s2.index[-1] == s10.index[-1]) else s1
+    label = "中债 2s10s" if short is s2 else "中债 1s10s"
+    if s10 is None or short is None:
+        return _with_meta(_member("中债曲线", [_sub(label, None, None, None)]), calendar="XSHG")
+    bp = round((float(s10.iloc[-1]) - float(short.iloc[-1])) * 100.0, 1)
+    vote = _band(bp, CN_CURVE_ON_BP, CN_CURVE_OFF_BP, high_is_on=True)
+    return _with_meta(
+        _member("中债曲线", [_sub(label, vote, bp, str(s10.index[-1].date()))]),
+        calendar="XSHG",
+    )
+
+
+def _cn_x_us_spread(cgb: pd.DataFrame, rates: pd.DataFrame) -> dict:
+    c10, u10 = _col(cgb, "cgb_10y"), _col(rates, "DGS10")
+    if c10 is None or u10 is None:
+        empty = _member("中美利差", [_sub("中美10Y 1M", None, None, None)])
+        return _with_meta(empty, calendar="XSHG")
+    idx = c10.index.union(u10.index)
+    sp = (c10.reindex(idx).ffill() - u10.reindex(idx).ffill()).dropna() * 100.0
+    chg = _chg(sp)
+    vote = (
+        _band(chg, CN_US_SPREAD_CHG_BP, -CN_US_SPREAD_CHG_BP, high_is_on=True)
+        if chg is not None
+        else None
+    )
+    val = round(chg, 1) if chg is not None else None
+    return _with_meta(
+        _member("中美利差", [_sub("中美10Y 1M", vote, val, str(c10.index[-1].date()))]),
+        calendar="XSHG",
+    )
+
+
+def _cn_x_credit() -> dict:
+    df = read_csv_or_empty(ROOT / "data/china/credit/tsf_money.csv")
+    tsf = _col(df, "tsf_stock_yoy_pct")
+    gap = _col(df, "m1_m2_gap_pp")
+    subs: list[dict] = []
+    if tsf is not None:
+        d3 = month_change(tsf, months=3)
+        if d3 is not None:
+            subs.append(
+                _sub(
+                    "社融同比 3M",
+                    _band(d3, CN_TSF_CHG_PP, -CN_TSF_CHG_PP, high_is_on=True),
+                    d3,
+                    str(tsf.index[-1].date()),
+                )
+            )
+    if gap is not None:
+        d3 = month_change(gap, months=3)
+        if d3 is not None:
+            subs.append(
+                _sub(
+                    "M1−M2 3M",
+                    _band(d3, CN_M1M2_CHG_PP, -CN_M1M2_CHG_PP, high_is_on=True),
+                    d3,
+                    str(gap.index[-1].date()),
+                )
+            )
+    if not subs:
+        subs.append(_sub("社融同比 3M", None, None, None))
+    return _with_meta(_member("社融与货币", subs), max_age_days=STALE_MONTHLY_DAYS)
+
+
+def _cn_x_pmi() -> dict:
+    df = read_csv_or_empty(ROOT / "data/china/macro/pmi.csv")
+    s = _col(df, "mfg_pmi")
+    if s is None:
+        empty = _member("PMI景气", [_sub("制造业 PMI", None, None, None)])
+        return _with_meta(empty, max_age_days=STALE_MONTHLY_DAYS)
+    v = float(s.iloc[-1])
+    vote = _band(v, CN_PMI_ON, CN_PMI_OFF, high_is_on=True)
+    return _with_meta(
+        _member("PMI景气", [_sub("制造业 PMI", vote, round(v, 1), str(s.index[-1].date()))]),
+        max_age_days=STALE_MONTHLY_DAYS,
+    )
+
+
 # ── 组装 ──
 
 
 def compute(today: date | None = None) -> dict:
-    """计算两级共识卡（纯读 CSV，不落盘）。基础表各读一次，下传宏观成员。"""
+    """计算中美四卡共识状态（纯读 CSV，不落盘）。基础表各读一次，下传宏观成员。"""
     today = today or date.today()
-    market = [_m_trend(), _m_vol(), _m_breadth(), _m_credit(), _m_gex(), _m_short()]
+    market = [
+        _with_meta(m, calendar="XNYS")
+        for m in (_m_trend(), _m_vol(), _m_breadth(), _m_credit(), _m_gex(), _m_short())
+    ]
     rates, liq, tips = _macro_frames()
     macro = [
-        _x_policy(),
-        _x_netliq(liq),
-        _x_sofr_iorb(rates),
-        _x_curve(rates),
-        _x_real_rate(tips),
-        _x_tga(liq),
+        _with_meta(m, calendar="XNYS")
+        for m in (
+            _x_policy(),
+            _x_netliq(liq),
+            _x_sofr_iorb(rates),
+            _x_curve(rates),
+            _x_real_rate(tips),
+            _x_tga(liq),
+        )
     ]
-    for group in (market, macro):
+    cgb = read_csv_or_empty(ROOT / "data/china/rates/cgb_curve.csv")
+    ib = read_csv_or_empty(ROOT / "data/china/liquidity/interbank_rates.csv")
+    omo = read_csv_or_empty(ROOT / "data/china/liquidity/pbc_omo.csv")
+    cn_market = [
+        _cn_index_trend("A股趋势", "data/china/indices/000300.SS.csv", "XSHG"),
+        _cn_index_trend("离岸趋势", "data/china/indices/HSTECH.csv", "XHKG"),
+        _cn_m_turnover(),
+        _cn_m_breadth(),
+        _cn_m_fx(),
+        _cn_m_credit_spread(cgb),
+    ]
+    cn_macro = [
+        _cn_x_policy(ib, omo),
+        _cn_x_interbank(ib, omo),
+        _cn_x_curve(cgb),
+        _cn_x_us_spread(cgb, rates),
+        _cn_x_credit(),
+        _cn_x_pmi(),
+    ]
+    for group in (market, macro, cn_market, cn_macro):
         _apply_staleness(group, today)
     ref = max(
         (m["as_of"] for g in (market, macro) for m in g if m["as_of"]),
         default=None,
     )
+    cn_ref = max(
+        (m["as_of"] for g in (cn_market, cn_macro) for m in g if m["as_of"]),
+        default=None,
+    )
     return {
         "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"),
         "ref_date": ref,
+        "cn_ref_date": cn_ref,
         "market": _aggregate(market, MKT_ON, MKT_OFF),
         "macro": _aggregate(macro, MAC_ON, MAC_OFF),
+        "cn_market": _aggregate(cn_market, MKT_ON, MKT_OFF),
+        "cn_macro": _aggregate(cn_macro, MAC_ON, MAC_OFF),
         "page_links": PAGE_LINKS,
     }
 
 
-def append_history(result: dict, intraday: bool = False) -> Path | None:
-    """当日状态 upsert 进 history.csv。
-
-    source=final 总是覆盖（收盘定稿）；source=intraday 只写无行或已有行同为
-    intraday 的情况——盘中临时值绝不覆盖定稿行。
-    """
-    if not result.get("ref_date"):
+def _upsert_card_history(
+    out: Path, ref_date: str | None, mkt_card: dict, mac_card: dict, intraday: bool
+) -> Path | None:
+    if not ref_date:
         return None
-    out = ROOT / "data/consensus/history.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     cols = ["date", "market_state", "macro_state", "market_votes", "macro_votes", "source"]
     row = {
-        "date": result["ref_date"],
-        "market_state": result["market"]["state"],
-        "macro_state": result["macro"]["state"],
-        "market_votes": _votes_tag(result["market"]),
-        "macro_votes": _votes_tag(result["macro"]),
+        "date": ref_date,
+        "market_state": mkt_card["state"],
+        "macro_state": mac_card["state"],
+        "market_votes": _votes_tag(mkt_card),
+        "macro_votes": _votes_tag(mac_card),
         "source": "intraday" if intraday else "final",
     }
-    old = read_csv_or_empty(out, index_col=None)  # date 保留为普通列（不用索引）
+    old = read_csv_or_empty(out, index_col=None)
     if not old.empty:
         existing = old[old["date"] == row["date"]]
         if not existing.empty and existing.iloc[0]["source"] == "final" and intraday:
-            return out  # 盘中不覆盖定稿
+            return out
         old = old[old["date"] != row["date"]]
     new = pd.concat([old, pd.DataFrame([row])], ignore_index=True)[cols]
     new.to_csv(out, index=False)
     return out
+
+
+def append_history(result: dict, intraday: bool = False) -> Path | None:
+    """美国两卡当日状态 upsert 进 history.csv（source=final 覆盖，intraday 不覆盖定稿）。"""
+    return _upsert_card_history(
+        ROOT / "data/consensus/history.csv",
+        result.get("ref_date"),
+        result["market"],
+        result["macro"],
+        intraday=intraday,
+    )
+
+
+def append_cn_history(result: dict, intraday: bool = False) -> Path | None:
+    """中国两卡当日状态 upsert 进 history_cn.csv（亚太收盘 asia-close 定稿）。"""
+    if "cn_market" not in result or "cn_macro" not in result:
+        return None
+    return _upsert_card_history(
+        ROOT / "data/consensus/history_cn.csv",
+        result.get("cn_ref_date"),
+        result["cn_market"],
+        result["cn_macro"],
+        intraday=intraday,
+    )
 
 
 def _votes_tag(card: dict) -> str:
@@ -452,13 +805,18 @@ def _votes_tag(card: dict) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="多源共识层")
-    ap.add_argument("--intraday", action="store_true", help="盘中临时值（不覆盖定稿行）")
+    ap = argparse.ArgumentParser(description="多源共识层（中美四卡）")
+    ap.add_argument("--intraday", action="store_true", help="美股盘中临时值（不覆盖定稿行）")
+    ap.add_argument("--finalize-cn", action="store_true", help="亚太收盘定稿中国两卡")
     ap.add_argument("--no-save", action="store_true", help="只算不落盘")
     args = ap.parse_args()
     result = compute()
     if not args.no_save:
-        append_history(result, intraday=args.intraday)
+        if args.finalize_cn:
+            append_cn_history(result, intraday=False)
+        else:
+            append_history(result, intraday=args.intraday)
+            append_cn_history(result, intraday=True)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

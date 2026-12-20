@@ -1,0 +1,247 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="景气与外贸">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="制造业 PMI 景气、工业生产与外需出口节奏">
+    <div id="cn-gr-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="PMI 荣枯线位置、工业增加值与货物进出口">
+    <div id="cn-gr-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <div class="re-duo">
+    <Section id="sec-pmi-chart" title="PMI 景气指数走势" sub="制造业 / 非制造业 / 综合 PMI（50 荣枯线）" card>
+      <div id="cn-pmi-line" class="chart chart-md"></div>
+    </Section>
+    <Section id="sec-pmi-mom" title="PMI 产需动能（新订单 − 产成品库存）" sub="主动补库与需求改善监测" card>
+      <div id="cn-pmi-mom-chart" class="chart chart-md"></div>
+    </Section>
+  </div>
+
+  <Section id="sec-ind-chart" title="工业增加值与高技术制造" sub="规模以上工业当月同比增速（%）" card>
+    <div id="cn-ind-line" class="chart chart-md"></div>
+  </Section>
+
+  <Section id="sec-pmi-tbl" title="制造业 PMI 分项热力表" sub="近 8 个月产需、出口、库存与价格分项（≥50 绿 / <50 红）" card>
+    <div id="cn-pmi-table"><div class="re-loading">加载中…</div></div>
+    <div id="cn-pmi-note"></div>
+  </Section>
+
+  <div class="re-duo">
+    <Section id="sec-trade" title="月度货物进出口与贸易顺差" sub="出口/进口同比增速（%，美元口径）与单月顺差（十亿美元）" card>
+      <div id="cn-trade-chart" class="chart chart-md"></div>
+      <div id="cn-trade-note"></div>
+    </Section>
+    <Section id="sec-trade-hist" title="出口同比 3 月变化历史坐标" sub="2016 年起月度滚动分布" card>
+      <div id="cn-trade-hist" class="chart chart-md"></div>
+      <div id="cn-trade-hist-note"></div>
+    </Section>
+  </div>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['PMI走势', 'sec-pmi-chart'],
+  ['PMI分项表', 'sec-pmi-tbl'],
+  ['外贸进出口', 'sec-trade'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/growth');
+  R.setAsOf([
+    ['国家统计局', d.pmi_as_of || d.industrial_as_of],
+    ['海关总署', d.trade_as_of],
+  ]);
+
+  document.getElementById('cn-gr-judge').innerHTML =
+    R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  document.getElementById('cn-gr-kpi').replaceChildren(
+    R.cards([
+      {
+        label: '制造业 PMI',
+        value: R.num(c.mfg_pmi, 1),
+        sub: `非制造业 ${R.num(c.non_mfg_pmi, 1)} · 综合 ${R.num(c.composite_pmi, 1)}`,
+        vcolor: c.mfg_pmi != null ? (c.mfg_pmi >= 50 ? 'var(--up)' : 'var(--down)') : undefined,
+      },
+      {
+        label: '新订单 − 产成品库存',
+        value: c.pmi_order_inv_gap == null ? '—' : `${c.pmi_order_inv_gap >= 0 ? '+' : ''}${R.num(c.pmi_order_inv_gap, 1)}`,
+        sub: `新订单 ${R.num(c.mfg_new_orders, 1)} · 产成品库存 ${R.num(c.mfg_finished_inventory, 1)}`,
+      },
+      {
+        label: '规模以上工业增加值',
+        value: R.fmtPct(c.industrial_va_yoy_pct),
+        sub: `高技术制造 ${R.fmtPct(c.high_tech_mfg_yoy_pct)} · 累计 ${R.fmtPct(c.industrial_va_ytd_yoy_pct)}`,
+      },
+      {
+        label: '单月货物出口 / 进口',
+        value: `${R.fmtPct(c.exports_yoy_pct)} / ${R.fmtPct(c.imports_yoy_pct)}`,
+        sub: `当月顺差 $${R.num(c.trade_balance_b_usd, 1)}B`,
+      },
+    ])
+  );
+
+  const s = d.series || {};
+  R.mkChart('cn-pmi-line', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0 },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', scale: true },
+        series: [
+          {
+            name: '制造业 PMI',
+            type: 'line',
+            showSymbol: false,
+            data: s.mfg_pmi || [],
+            lineStyle: { width: 2 },
+            itemStyle: { color: colors.blue },
+            markLine: { silent: true, symbol: 'none', lineStyle: { width: 1, type: 'dashed', color: colors.gray }, data: [{ yAxis: 50 }] },
+          },
+          { name: '非制造业 PMI', type: 'line', showSymbol: false, data: s.non_mfg_pmi || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.green } },
+          { name: '综合 PMI', type: 'line', showSymbol: false, data: s.composite_pmi || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.orange } },
+        ],
+      },
+      colors
+    )
+  );
+
+  R.mkChart('cn-pmi-mom-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(1)) },
+        legend: { top: 0 },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', scale: true },
+        series: [
+          {
+            name: '新订单−产成品库存',
+            type: 'line',
+            showSymbol: false,
+            data: s.pmi_order_inv_gap || [],
+            lineStyle: { width: 2 },
+            itemStyle: { color: colors.orange },
+            markLine: { silent: true, symbol: 'none', lineStyle: { width: 1, type: 'dashed', color: colors.gray }, data: [{ yAxis: 0 }] },
+          },
+        ],
+      },
+      colors
+    )
+  );
+
+  R.mkChart('cn-ind-line', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(1) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: '工业增加值当月同比', type: 'line', showSymbol: false, data: s.industrial_va_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '高技术制造业同比', type: 'line', showSymbol: false, data: s.high_tech_mfg_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.green } },
+        ],
+      },
+      colors
+    )
+  );
+
+  const pmiCell = (v) => {
+    if (v == null) return '—';
+    const cls = Number(v) >= 50 ? 'up' : 'down';
+    return `<span class="${cls}">${Number(v).toFixed(1)}</span>`;
+  };
+  document.getElementById('cn-pmi-table').replaceChildren(
+    R.table(
+      ['月份', '制造业', '生产', '新订单', '新出口订单', '产成品库存', '原材料购进价', '出厂价', '非制造业', '综合'],
+      d.pmi_table || [],
+      {
+        date: (v) => R.esc(v),
+        mfg_pmi: pmiCell,
+        mfg_production: pmiCell,
+        mfg_new_orders: pmiCell,
+        mfg_new_export_orders: pmiCell,
+        mfg_finished_inventory: pmiCell,
+        mfg_raw_material_price: pmiCell,
+        mfg_ex_factory_price: pmiCell,
+        non_mfg_pmi: pmiCell,
+        composite_pmi: pmiCell,
+      },
+      [
+        'date', 'mfg_pmi', 'mfg_production', 'mfg_new_orders', 'mfg_new_export_orders',
+        'mfg_finished_inventory', 'mfg_raw_material_price', 'mfg_ex_factory_price',
+        'non_mfg_pmi', 'composite_pmi',
+      ],
+      true
+    )
+  );
+  document
+    .getElementById('cn-pmi-note')
+    .replaceChildren(R.secNote('PMI 以 50 为景气荣枯分界；新订单减产成品库存差值扩大反映主动补库与需求改善。', { fold: true }));
+
+  R.mkChart('cn-trade-chart', (colors) =>
+    reSyncLegend({
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0, left: 'center' },
+      grid: { top: 56 },
+      xAxis: { type: 'time' },
+      yAxis: [
+        { type: 'value', name: '同比 (%)', nameGap: 10, axisLabel: { formatter: '{value}%' } },
+        { type: 'value', name: '顺差 ($B)', nameGap: 10, splitLine: { show: false } },
+      ],
+      series: [
+        { name: '出口同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.exports_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+        { name: '进口同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.imports_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
+        { name: '贸易顺差 (右)', type: 'bar', yAxisIndex: 1, data: s.trade_balance_b_usd || [], itemStyle: { color: colors.green, opacity: 0.4 } },
+      ],
+    })
+  );
+  document
+    .getElementById('cn-trade-note')
+    .replaceChildren(R.secNote('月度货物进出口同比与顺差来自国家统计局数据发布库引用的海关总署美元口径历史（2016 年起）。', { fold: true }));
+
+  let hc = null;
+  R.mkChart('cn-trade-hist', (colors) => {
+    hc = R.histContext(s.exports_yoy_pct || [], colors, { window: 3, unit: 'pp' });
+    return hc ? hc.option : {};
+  });
+  document.getElementById('cn-trade-hist-note').replaceChildren(
+    R.secNote(
+      hc
+        ? `本 3 月出口增速变化 ${hc.cur >= 0 ? '+' : ''}${R.num(hc.cur, 1)}pp · 历史分位 ${R.num(hc.pct, 0)}% · 上一窗口 ${hc.prev >= 0 ? '+' : ''}${R.num(hc.prev, 1)}pp。`
+        : '样本不足，暂无法绘制历史分布。'
+    )
+  );
+
+  R.foot(d.generator, {
+    src: '国家统计局（PMI / 工业增加值）· 海关总署（货物进出口）',
+    note: 'PMI 为月度景气扩散指数，工业增加值与外贸均为单月同比增速',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-growth', () => ({
+      title: '中国景气与外贸',
+      src: '国家统计局 · 海关总署',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['制造业 / 非制造业 PMI', `${R.num(c.mfg_pmi, 1)} / ${R.num(c.non_mfg_pmi, 1)}`, `新订单−库存 ${R.num(c.pmi_order_inv_gap, 1)}`],
+        ['工业增加值', R.fmtPct(c.industrial_va_yoy_pct), `高技术制造 ${R.fmtPct(c.high_tech_mfg_yoy_pct)}`],
+        ['货物外贸', `出口 ${R.fmtPct(c.exports_yoy_pct)} · 进口 ${R.fmtPct(c.imports_yoy_pct)}`, `顺差 $${R.num(c.trade_balance_b_usd, 1)}B`],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-gr-judge', 'cn-gr-kpi', 'cn-pmi-table'], e));
+</script>
+</TopicLayout>

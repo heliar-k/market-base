@@ -31,7 +31,13 @@ from src.server import (  # noqa: PLC2701 复用路由函数
     _sanitize,
     get_ai_cycle_overview,
     get_assets_prices,
+    get_china_credit,
+    get_china_equities,
+    get_china_growth,
+    get_china_inflation,
+    get_china_liquidity,
     get_china_overview,
+    get_china_rates,
     get_compute_overview,
     get_consensus,
     get_credit_cds,
@@ -255,6 +261,12 @@ def export_api() -> None:
     _safe("api/treasury/overview", get_treasury_overview)
     _safe("api/labor/overview", get_labor_overview)
     _safe("api/china/overview", get_china_overview)
+    _safe("api/china/equities", get_china_equities)
+    _safe("api/china/rates", get_china_rates)
+    _safe("api/china/liquidity", get_china_liquidity)
+    _safe("api/china/credit", get_china_credit)
+    _safe("api/china/inflation", get_china_inflation)
+    _safe("api/china/growth", get_china_growth)
 
     # 大类资产专题（复刻 timsun.net/assets 主页 + 子页）
     from src.assets_analysis import (

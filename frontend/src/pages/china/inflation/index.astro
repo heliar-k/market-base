@@ -1,0 +1,161 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="通胀与内需">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="价格剪刀差、消费倾向与房地产拖累">
+    <div id="cn-inf-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="CPI / PPI、社零总额、居民收支与房地产投资">
+    <div id="cn-inf-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-price" title="CPI 与 PPI 同比走势" sub="消费者价格与工业出厂价格剪刀差（%）" card>
+    <div id="cn-inf-price-chart" class="chart chart-md"></div>
+    <div id="cn-inf-price-note"></div>
+  </Section>
+
+  <div class="re-duo">
+    <Section id="sec-household" title="居民实际收入与消费" sub="季度累计实际同比（%）" card>
+      <div id="cn-inf-hh-chart" class="chart chart-md"></div>
+    </Section>
+    <Section id="sec-re" title="社零与房地产" sub="社零同比与地产开发/销售累计同比（%）" card>
+      <div id="cn-inf-re-chart" class="chart chart-md"></div>
+    </Section>
+  </div>
+
+  <Section id="sec-compare" title="中美通胀与内需对照" sub="分别保留各自最新观测期，避免跨口径混算" card>
+    <div id="cn-inf-compare"><div class="re-loading">加载中…</div></div>
+    <div id="cn-inf-compare-note"></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['CPI与PPI', 'sec-price'],
+  ['居民收支', 'sec-household'],
+  ['中美对照', 'sec-compare'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/inflation');
+  R.setAsOf([
+    ['国家统计局', d.monthly_as_of || d.household_as_of],
+    ['FRED', d.us?.cpi_as_of || d.us?.demand_as_of],
+  ]);
+
+  document.getElementById('cn-inf-judge').innerHTML =
+    R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  const h = d.household || {};
+  document.getElementById('cn-inf-kpi').replaceChildren(
+    R.cards([
+      { label: 'CPI / PPI 同比', value: `${R.fmtPct(c.nbs_cpi_yoy_pct)} / ${R.fmtPct(c.nbs_ppi_yoy_pct)}`, sub: `CPI−PPI 剪刀差 ${c.cpi_ppi_gap_pp == null ? '—' : (c.cpi_ppi_gap_pp >= 0 ? '+' : '') + R.num(c.cpi_ppi_gap_pp, 2) + 'pp'}` },
+      { label: '社零总额同比', value: R.fmtPct(c.nbs_retail_sales_yoy_pct), sub: `累计同比 ${R.fmtPct(c.nbs_retail_sales_ytd_yoy_pct)} · ${d.monthly_as_of || '—'}` },
+      { label: '居民收入 − 消费增速差', value: h.gap_pp == null ? '—' : `${R.num(h.gap_pp, 2)}pp`, sub: `实际收入 ${R.fmtPct(h.income_real_yoy_pct)} · 消费 ${R.fmtPct(h.consumption_real_yoy_pct)}`, vcolor: h.triggered ? 'var(--down)' : undefined },
+      { label: '房地产开发投资累计', value: R.fmtPct(c.nbs_real_estate_investment_ytd_yoy_pct), sub: `商品房销售面积累计 ${R.fmtPct(c.nbs_new_commercial_floor_space_sold_ytd_yoy_pct)}` },
+    ])
+  );
+
+  const s = d.series || {};
+  R.mkChart('cn-inf-price-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(2) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: 'CPI 同比', type: 'line', showSymbol: false, data: s.nbs_cpi_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: 'PPI 同比', type: 'line', showSymbol: false, data: s.nbs_ppi_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.orange } },
+          { name: 'CPI−PPI 剪刀差', type: 'line', showSymbol: false, data: s.cpi_ppi_gap_pp || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.gray } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-inf-price-note')
+    .replaceChildren(R.secNote('CPI−PPI 剪刀差走阔常意味着下游消费端利润率改善，收窄或转负则反映上游工业品成本抬升。', { fold: true }));
+
+  const hh = h.history || { dates: [] };
+  R.mkChart('cn-inf-hh-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(2) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: '实际收入', type: 'line', showSymbol: false, data: hh.dates.map((dt, i) => [dt, hh.income[i]]), lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '实际消费', type: 'line', showSymbol: false, data: hh.dates.map((dt, i) => [dt, hh.consumption[i]]), lineStyle: { width: 2 }, itemStyle: { color: colors.green } },
+          { name: '收入−消费差', type: 'line', showSymbol: false, data: hh.dates.map((dt, i) => [dt, hh.gap[i]]), lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.orange } },
+        ],
+      },
+      colors
+    )
+  );
+
+  R.mkChart('cn-inf-re-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(2) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: '社零当月同比', type: 'line', showSymbol: false, data: s.nbs_retail_sales_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '地产开发投资累计', type: 'line', showSymbol: false, data: s.nbs_real_estate_investment_ytd_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.red } },
+          { name: '商品房销售面积累计', type: 'line', showSymbol: false, data: s.nbs_new_commercial_floor_space_sold_ytd_yoy_pct || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.orange } },
+        ],
+      },
+      colors
+    )
+  );
+
+  const us = d.us || {};
+  document.getElementById('cn-inf-compare').replaceChildren(
+    R.table(
+      ['指标', '美国', '中国', '美国观测期', '中国观测期'],
+      [
+        { 指标: 'CPI 同比', 美国: R.fmtPct(us.cpi_yoy_pct), 中国: R.fmtPct(c.nbs_cpi_yoy_pct), 美国观测期: us.cpi_as_of || '—', 中国观测期: d.monthly_as_of || '—' },
+        { 指标: 'PPI 同比', 美国: R.fmtPct(us.ppi_yoy_pct), 中国: R.fmtPct(c.nbs_ppi_yoy_pct), 美国观测期: us.ppi_as_of || '—', 中国观测期: d.monthly_as_of || '—' },
+        { 指标: '实际可支配收入同比', 美国: R.fmtPct(us.real_dpi_yoy_pct), 中国: R.fmtPct(h.income_real_yoy_pct), 美国观测期: us.demand_as_of || '—', 中国观测期: h.as_of || '—' },
+        { 指标: '实际消费支出同比', 美国: R.fmtPct(us.real_pce_yoy_pct), 中国: R.fmtPct(h.consumption_real_yoy_pct), 美国观测期: us.demand_as_of || '—', 中国观测期: h.as_of || '—' },
+      ]
+    )
+  );
+  document
+    .getElementById('cn-inf-compare-note')
+    .replaceChildren(R.secNote('美国实际收支为当月同比，中国为季度累计实际同比，比较方向时以同列内部变动为准。', { fold: true }));
+
+  R.foot(d.generator, {
+    src: '国家统计局（月度发布稿 / 季度居民收支）· FRED / BEA',
+    note: '累计与当月、名义与实际分别标注观测期',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-inflation', () => ({
+      title: '中国通胀与内需',
+      src: '国家统计局 · FRED / BEA',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['中国 CPI / PPI', `${R.fmtPct(c.nbs_cpi_yoy_pct)} / ${R.fmtPct(c.nbs_ppi_yoy_pct)}`, `剪刀差 ${R.num(c.cpi_ppi_gap_pp, 2)}pp`],
+        ['社零与房地产', `社零 ${R.fmtPct(c.nbs_retail_sales_yoy_pct)}`, `地产投资累计 ${R.fmtPct(c.nbs_real_estate_investment_ytd_yoy_pct)}`],
+        ['居民实际收支', `收入 ${R.fmtPct(h.income_real_yoy_pct)} · 消费 ${R.fmtPct(h.consumption_real_yoy_pct)}`, `增速差 ${R.num(h.gap_pp, 2)}pp`],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-inf-judge', 'cn-inf-kpi', 'cn-inf-compare'], e));
+</script>
+</TopicLayout>

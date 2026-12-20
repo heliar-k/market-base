@@ -1,0 +1,143 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="社融与信用">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="社融存量脉冲、财政债占比与货币活化度">
+    <div id="cn-credit-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="月度社融存量、增量分项与 M1 / M2 剪刀差">
+    <div id="cn-credit-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-pulse" title="社融存量同比与 M1 − M2 剪刀差" sub="信用扩张周期与资金活化度双轴走势" card>
+    <div id="cn-credit-pulse-chart" class="chart chart-md"></div>
+    <div id="cn-credit-pulse-note"></div>
+  </Section>
+
+  <Section id="sec-flow" title="新增社融分项结构" sub="近 24 个月人民币贷款、政府债券、企业债券与表外融资（亿元）" card>
+    <div id="cn-credit-flow-chart" class="chart chart-md"></div>
+    <div id="cn-credit-flow-note"></div>
+  </Section>
+
+  <Section id="sec-mlt" title="中长期贷款新增对比" sub="住户中长期贷款（按揭代理）vs 企事业单位中长期贷款（资本开支代理，亿元）" card>
+    <div id="cn-credit-mlt-chart" class="chart chart-md"></div>
+    <div id="cn-credit-mlt-note"></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['社融与M1/M2', 'sec-pulse'],
+  ['增量结构', 'sec-flow'],
+  ['中长期贷款', 'sec-mlt'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/credit');
+  R.setAsOf([['中国人民银行', d.as_of]]);
+
+  document.getElementById('cn-credit-judge').innerHTML =
+    R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  document.getElementById('cn-credit-kpi').replaceChildren(
+    R.cards([
+      { label: '社融存量同比', value: R.fmtPct(c.tsf_stock_yoy_pct), sub: `存量 ${R.num(c.tsf_stock_t_cny, 2)} 万亿 · 3M ${c.tsf_yoy_chg3m_pp == null ? '—' : (c.tsf_yoy_chg3m_pp >= 0 ? '+' : '') + R.num(c.tsf_yoy_chg3m_pp, 2) + 'pp'}` },
+      { label: '当月新增社融', value: c.tsf_flow_100m_cny == null ? '—' : `${R.num(c.tsf_flow_100m_cny, 0)} 亿`, sub: `政府债 ${R.num(c.gov_bond_flow_100m_cny, 0)} 亿（占 ${R.num(c.gov_share_pct, 1)}%）` },
+      { label: 'M2 / M1 同比', value: `${R.fmtPct(c.m2_yoy_pct)} / ${R.fmtPct(c.m1_yoy_pct)}`, sub: `M1−M2 剪刀差 ${c.m1_m2_gap_pp == null ? '—' : (c.m1_m2_gap_pp >= 0 ? '+' : '') + R.num(c.m1_m2_gap_pp, 2) + 'pp'}` },
+      { label: '中长期贷款新增', value: c.corp_mlt_flow_100m_cny == null ? '—' : `企业 ${R.num(c.corp_mlt_flow_100m_cny, 0)} 亿`, sub: `住户中长贷 ${c.household_mlt_flow_100m_cny == null ? '—' : (c.household_mlt_flow_100m_cny >= 0 ? '+' : '') + R.num(c.household_mlt_flow_100m_cny, 0) + ' 亿'}` },
+    ])
+  );
+
+  const s = d.series || {};
+  R.mkChart('cn-credit-pulse-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0, left: 'center' },
+        grid: { top: 56 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: [
+          { type: 'value', name: '同比 (%)', nameGap: 10, scale: true },
+          { type: 'value', name: 'M1−M2 (pp)', nameGap: 10, scale: true, splitLine: { show: false } },
+        ],
+        series: [
+          { name: '社融存量同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.tsf_stock_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: 'M2 同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.m2_yoy_pct || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.green } },
+          { name: 'M1 同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.m1_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
+          { name: 'M1−M2 剪刀差 (右轴)', type: 'line', yAxisIndex: 1, showSymbol: false, data: s.m1_m2_gap_pp || [], lineStyle: { width: 1.5, type: 'dotted' }, itemStyle: { color: colors.red } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-credit-pulse-note')
+    .replaceChildren(R.secNote('2025 年 1 月起人民银行启用修订后 M1 口径（纳入个人活期存款与非银支付备付金），同比直接采信央行月度金融统计报告披露值。', { fold: true }));
+
+  const flows = d.flow_breakdown || [];
+  R.mkChart('cn-credit-flow-chart', (colors) =>
+    reSyncLegend({
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0 },
+      xAxis: { type: 'time' },
+      yAxis: { type: 'value', axisLabel: { formatter: '{value} 亿' } },
+      series: [
+        { name: '人民币贷款', type: 'bar', stack: 'tsf', data: flows.map((r) => [r.date, r.rmb_loan]), itemStyle: { color: colors.blue } },
+        { name: '政府债券', type: 'bar', stack: 'tsf', data: flows.map((r) => [r.date, r.gov_bond]), itemStyle: { color: colors.orange } },
+        { name: '企业债券', type: 'bar', stack: 'tsf', data: flows.map((r) => [r.date, r.corp_bond]), itemStyle: { color: colors.green } },
+        { name: '表外三项', type: 'bar', stack: 'tsf', data: flows.map((r) => [r.date, r.shadow]), itemStyle: { color: colors.purple } },
+      ],
+    })
+  );
+  document
+    .getElementById('cn-credit-flow-note')
+    .replaceChildren(R.secNote('表外三项 = 委托贷款 + 信托贷款 + 未贴现银行承兑汇票；财政债占比持续高于 50% 通常意味着宽财政承接私人信贷缺口。', { fold: true }));
+
+  const mlt = d.mlt_loans || [];
+  R.mkChart('cn-credit-mlt-chart', (colors) =>
+    reSyncLegend({
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0 },
+      xAxis: { type: 'time' },
+      yAxis: { type: 'value', axisLabel: { formatter: '{value} 亿' } },
+      series: [
+        { name: '企事业单位中长贷', type: 'bar', data: mlt.map((r) => [r.date, r.corp_mlt]), itemStyle: { color: colors.blue } },
+        { name: '住户中长贷', type: 'bar', data: mlt.map((r) => [r.date, r.household_mlt]), itemStyle: { color: colors.red } },
+      ],
+    })
+  );
+  document
+    .getElementById('cn-credit-mlt-note')
+    .replaceChildren(R.secNote('中长期贷款单月新增量由人民银行《金融机构人民币信贷收支表》相邻月末余额做差计算，单位为亿元人民币。', { fold: true }));
+
+  R.foot(d.generator, {
+    src: '中国人民银行调查统计司（社会融资规模 / 货币供应量 / 金融机构人民币信贷收支表）',
+    note: '月频月末对齐，社融与贷款流量单位为亿元人民币',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-credit', () => ({
+      title: '中国社融与信用',
+      src: '中国人民银行',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['社融存量同比', R.fmtPct(c.tsf_stock_yoy_pct), `存量 ${R.num(c.tsf_stock_t_cny, 2)} 万亿`],
+        ['新增社融与政府债', `${R.num(c.tsf_flow_100m_cny, 0)} 亿`, `政府债 ${R.num(c.gov_bond_flow_100m_cny, 0)} 亿（占 ${R.num(c.gov_share_pct, 1)}%）`],
+        ['M2 / M1 / 剪刀差', `${R.fmtPct(c.m2_yoy_pct)} / ${R.fmtPct(c.m1_yoy_pct)}`, `M1−M2 ${R.num(c.m1_m2_gap_pp, 2)}pp`],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-credit-judge', 'cn-credit-kpi'], e));
+</script>
+</TopicLayout>

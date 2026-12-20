@@ -14,7 +14,7 @@ interface Props {
   desc?: string; // meta description（搜索/分享摘要）；默认给站点级描述
   chart?: boolean; // 本页是否画图（调 R.mkChart）；false 则不加载 echarts.min.js（1 MB，defer）
 }
-const { title, h1 = title, desc = '观澜台 — 美股与宏观研究平台：每日更新的美股/指数/期权/期货技术面与利率、流动性、信用、通胀专题研判。', chart = true } = Astro.props;
+const { title, h1 = title, desc = '观澜台 — 中美宏观与跨市场研究工作台：每日更新的美股/A股/港股与利率、流动性、信用、通胀专题研判。', chart = true } = Astro.props;
 
 const BRAND = '观澜台';
 
@@ -128,7 +128,7 @@ window.__reTheme = (function () {
     <div>
       <!-- 品牌名即回站根入口（类名不变，只由 div 换成 a）：困在专题页时它最像「回首页」 -->
       <a class="macro-nav-brand-name" href="/">{BRAND}</a>
-      <div class="macro-nav-brand-sub">美国宏观研究平台</div>
+      <div class="macro-nav-brand-sub">中美宏观研究工作台</div>
     </div>
   </div>
   <div class="macro-nav-caption">核心入口</div>
@@ -140,31 +140,35 @@ window.__reTheme = (function () {
      * 线上均为真实文件，配 _redirects 规范化行。'#' 拆写沿用旧写法避免被链接扫描误匹配。 */
     <a class="macro-nav-item core" href={`/app/index.html${'#'}${v.view}`}>{v.label}</a>
   ))}
-  <div class="macro-nav-sep"></div>
-  <div class="macro-nav-caption">全部专题</div>
-  {SITE_NAV.groups.map((g) => {
-    const open = !!g.items?.some((it) => isItemCur(it.page)) || isItemCur(g.page);
-    return (
-      <div class:list={['macro-nav-group', { open }]}>
-        <div class="macro-nav-group-head">
-          <a class:list={['macro-nav-item', { active: isItemCur(g.page) }]} href={g.page}
-             aria-current={isItemCur(g.page) ? 'page' : undefined}>{g.label}</a>
-          {g.items && (
-            <button class="macro-nav-toggle" type="button" title="展开 / 收起"
-                    aria-expanded={open ? 'true' : 'false'} aria-controls={`grp-${g.key}`}>›</button>
-          )}
-        </div>
-        {g.items && (
-          <div class="macro-nav-sub" id={`grp-${g.key}`}>
-            {g.items.map((it) => (
-              <a class:list={['macro-nav-item', 'child', { sub: it.sub, active: isItemCur(it.page) }]}
-                 href={it.page} aria-current={isItemCur(it.page) ? 'page' : undefined}>{it.label}</a>
-            ))}
+  {SITE_NAV.sections.map((sec) => (
+    <>
+      <div class="macro-nav-sep"></div>
+      <div class="macro-nav-caption">{sec.caption}</div>
+      {sec.groups.map((g) => {
+        const open = !!g.items?.some((it) => isItemCur(it.page)) || isItemCur(g.page);
+        return (
+          <div class:list={['macro-nav-group', { open }]}>
+            <div class="macro-nav-group-head">
+              <a class:list={['macro-nav-item', { active: isItemCur(g.page) }]} href={g.page}
+                 aria-current={isItemCur(g.page) ? 'page' : undefined}>{g.label}</a>
+              {g.items && (
+                <button class="macro-nav-toggle" type="button" title="展开 / 收起"
+                        aria-expanded={open ? 'true' : 'false'} aria-controls={`grp-${g.key}`}>›</button>
+              )}
+            </div>
+            {g.items && (
+              <div class="macro-nav-sub" id={`grp-${g.key}`}>
+                {g.items.map((it) => (
+                  <a class:list={['macro-nav-item', 'child', { sub: it.sub, active: isItemCur(it.page) }]}
+                     href={it.page} aria-current={isItemCur(it.page) ? 'page' : undefined}>{it.label}</a>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    );
-  })}
+        );
+      })}
+    </>
+  ))}
   <div class="macro-nav-foot">
     <!-- 构建版本（原「数据每个交易日自动更新 · 不构成投资建议」已删：页脚免责行已说全站口径，
          导航区再重复一遍只是噪声；这行位置留给「线上跑的是哪一版」——手机也看得到侧栏抽屉。

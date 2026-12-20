@@ -82,6 +82,12 @@ EXPECTED_PATHS = [
     "liquidity/transmission-chain",
     "liquidity/global-dollar",
     "volatility/dashboard",
+    "china/equities",
+    "china/rates",
+    "china/liquidity",
+    "china/credit",
+    "china/inflation",
+    "china/growth",
 ]
 PATH_RE = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
 
@@ -1395,14 +1401,14 @@ def test_tool_catalog_schema() -> None:
 def test_catalog_paths_are_unique_and_grouped() -> None:
     out = _run()["catalogMeta"]
     entries = out["entries"]
-    assert out["count"] == 17 == len(entries)
+    assert out["count"] == 23 == len(entries)
     paths = [e["path"] for e in entries]
     assert paths == EXPECTED_PATHS
-    assert len(set(paths)) == 17, "端点路径重复"
+    assert len(set(paths)) == 23, "端点路径重复"
     bad = [p for p in paths if not PATH_RE.match(p)]
     assert not bad, f"端点路径格式应为 group/name（小写字母数字连字符）：{bad}"
     groups = {e["group"] for e in entries}
-    assert groups == {"rates", "credit", "liquidity", "volatility"}
+    assert groups == {"rates", "credit", "liquidity", "volatility", "china"}
     # 白名单 / enum 都必须从目录派生，不能各写一份
     assert out["endpointsMatch"] is True
     assert out["enumMatch"] is True
@@ -1450,8 +1456,8 @@ def test_catalog_legend_feeds_prompt_without_hardcoding() -> None:
     entries = meta["entries"]
     legend = meta["legend"]
     lines = legend.splitlines()
-    assert len(lines) == 4, f"应按 group 每个一行，实际 {len(lines)} 行：{legend!r}"
-    for group in ("rates", "credit", "liquidity", "volatility"):
+    assert len(lines) == 5, f"应按 group 每个一行，实际 {len(lines)} 行：{legend!r}"
+    for group in ("rates", "credit", "liquidity", "volatility", "china"):
         assert any(line.startswith(group + ": ") for line in lines), f"索引缺 {group} 族"
     for e in entries:
         name = e["path"].rsplit("/", 1)[-1]
@@ -1461,8 +1467,8 @@ def test_catalog_legend_feeds_prompt_without_hardcoding() -> None:
     assert index["inSystem"] is True
     assert index["hasLegend"] is True
     assert index["fallbackHint"] is True
-    # 标题 + 四族各一行 + 换路提示 = 6 行
-    assert index["lines"] == 6
+    # 标题 + 五族各一行 + 换路提示 = 7 行
+    assert index["lines"] == 7
     # 反向守卫：ai-prompt.js 不许出现任何端点路径字面量（必须由函数生成）
     prompt_src = PROMPT.read_text(encoding="utf-8")
     assert "toolCatalogLegend(" in prompt_src, "提示词没走 toolCatalogLegend() 生成索引"

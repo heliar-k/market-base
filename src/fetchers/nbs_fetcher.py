@@ -161,6 +161,24 @@ def _current_quarter() -> str:
     return f"{now.year}{(now.month - 1) // 3 + 1:02d}SS"
 
 
+def _current_month() -> str:
+    now = pd.Timestamp.now()
+    return f"{now.year}{now.month:02d}MM"
+
+
+def fetch_es_series(
+    session: requests.Session,
+    spec: SeriesSpec,
+    start: str,
+    end: str,
+    timeout: int = 60,
+) -> pd.DataFrame:
+    """调用新版发布库 stream/esData 查询单个目录节点下的指标序列。"""
+    response = session.post(ES_DATA_URL, json=es_data_params(spec, start, end), timeout=timeout)
+    response.raise_for_status()
+    return parse_es_data(response.json(), spec.indicators)
+
+
 def _new_session(cookie_file: Path | None = None) -> requests.Session:
     session = requests.Session()
     session.trust_env = False
@@ -187,11 +205,7 @@ def fetch_nbs_household(
     """抓取全国居民人均可支配收入、消费支出的累计值与实际累计同比增速。"""
     end = end or _current_quarter()
     session = _new_session(cookie_file)
-    frames = []
-    for spec in HOUSEHOLD_SERIES:
-        response = session.post(ES_DATA_URL, json=es_data_params(spec, start, end), timeout=60)
-        response.raise_for_status()
-        frames.append(parse_es_data(response.json(), spec.indicators))
+    frames = [fetch_es_series(session, spec, start, end) for spec in HOUSEHOLD_SERIES]
     return frames[0].join(frames[1], how="outer").reindex(columns=HOUSEHOLD_COLUMNS)
 
 

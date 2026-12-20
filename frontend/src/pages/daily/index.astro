@@ -21,19 +21,27 @@ import Section from '../../components/Section.astro';
       </div>
       <div id="db-summary"><span class="re-loading">加载中…</span></div>
     </div>
-    <div class="db-hero-cards">
+    <div class="db-cons-grid">
       <div class="db-sc-card">
-        <div class="db-sc-title">市场共识 <small id="db-sc-market-meta"></small></div>
+        <div class="db-sc-title">美国市场共识 <small id="db-sc-market-meta"></small></div>
         <div id="db-sc-market"><span class="re-loading">加载中…</span></div>
       </div>
       <div class="db-sc-card">
-        <div class="db-sc-title">宏观共识 <small id="db-sc-macro-meta"></small></div>
+        <div class="db-sc-title">美国宏观共识 <small id="db-sc-macro-meta"></small></div>
         <div id="db-sc-macro"><span class="re-loading">加载中…</span></div>
       </div>
-      <div class="db-sc-card db-bg-card">
-        <div class="db-sc-title">市场背景</div>
-        <div class="db-bg-body" id="db-bg-body"><span class="re-loading">加载中…</span></div>
+      <div class="db-sc-card">
+        <div class="db-sc-title">中国市场共识 <small id="db-sc-cn-market-meta"></small></div>
+        <div id="db-sc-cn-market"><span class="re-loading">加载中…</span></div>
       </div>
+      <div class="db-sc-card">
+        <div class="db-sc-title">中国宏观共识 <small id="db-sc-cn-macro-meta"></small></div>
+        <div id="db-sc-cn-macro"><span class="re-loading">加载中…</span></div>
+      </div>
+    </div>
+    <div class="db-sc-card db-bg-card">
+      <div class="db-sc-title">中美政策与市场背景</div>
+      <div class="db-bg-body" id="db-bg-body"><span class="re-loading">加载中…</span></div>
     </div>
     <div class="db-hero-subgrid">
       <div class="db-sc-card db-scen-card">
@@ -51,13 +59,13 @@ import Section from '../../components/Section.astro';
     <div id="db-ai-cycle"><div class="re-loading">加载中…</div></div>
   </Section>
 
-  <!-- 第二层：分专题今日研判（原「今日一句话」+ 原「10 专题导航」合体） -->
-  <Section id="sec-topics" title="分专题今日研判" sub="全站 10 个一级专题 · 有信号置顶标热，点击进入对应研判">
+  <!-- 第二层：分专题今日研判（全球 / 美国 / 中国 16 个一级专题） -->
+  <Section id="sec-topics" title="分专题今日研判" sub="全站 16 个一级专题（全球 / 美国 / 中国）· 有信号置顶标热，点击进入对应研判">
     <div id="db-lines"><div class="re-loading">加载中…</div></div>
   </Section>
 
-  <!-- 第三层：市场快照（六板块 + 波动率同构卡片网格） -->
-  <Section id="sec-boards" title="市场快照" sub="跨资产六板块与核心波动率指数当日涨跌">
+  <!-- 第三层：市场快照（跨资产与中美核心板块同构卡片网格） -->
+  <Section id="sec-boards" title="市场快照" sub="中美核心股指、大宗商品、行业、汇率与波动率当日涨跌">
     <div class="db-boards" id="db-boards"><div class="re-loading">加载中…</div></div>
   </Section>
 
@@ -69,25 +77,41 @@ const LINE_LINKS = {
   rates: '/rates/', credit: '/credit/', inflation: '/inflation/', labor: '/labor/',
   treasury: '/treasury/', vol: '/volatility/', liquidity: '/liquidity/',
   assets: '/assets/', fed: '/fed/', geo: '/geo/',
+  'cn-equities': '/china/equities/', 'cn-rates': '/china/rates/',
+  'cn-liquidity': '/china/liquidity/', 'cn-credit': '/china/credit/',
+  'cn-inflation': '/china/inflation/', 'cn-growth': '/china/growth/',
 };
 const TOPIC_LINKS = LINE_LINKS;
 const TOPIC_LABELS = {
   rates: '利率', credit: '信用', inflation: '通胀', labor: '就业',
   treasury: '美债', vol: '波动率', liquidity: '流动性', assets: '大类资产', fed: '美联储',
   geo: '地缘',
+  'cn-equities': '权益市场', 'cn-rates': '中债与利差', 'cn-liquidity': '央行与流动性',
+  'cn-credit': '社融与信用', 'cn-inflation': '通胀与内需', 'cn-growth': '景气与外贸',
 };
-// 10 个一级专题静态元数据（与动态 home-lines 合体渲染，接口某项缺数据时以此兜底）
+// 16 个一级专题静态元数据（按全球与跨市场 / 美国宏观 / 中国宏观三段分区）
 const TOPIC_META = [
-  { key: 'assets', label: '大类资产', icon: '🌍', desc: '股/债/商品/ETF/外汇/加密六板块与相关性' },
-  { key: 'rates', label: '利率', icon: '🏦', desc: '曲线形态研判、实际利率与联储预期四段文' },
-  { key: 'credit', label: '信用周期', icon: '💳', desc: 'OAS 分层、SLOOS 信贷标准与压力指数' },
-  { key: 'liquidity', label: '美元流动性', icon: '💧', desc: '净流动性、RRP/TGA 与 LPI 压力指数' },
-  { key: 'vol', label: '波动率', icon: '🌪️', desc: 'VIX 水平、期限结构与 30 指数全景' },
-  { key: 'inflation', label: '通胀', icon: '📈', desc: 'CPI/PCE 分项、预期与 Shapiro 供需分解' },
-  { key: 'labor', label: '就业', icon: '👷', desc: '失业率、非农、初请与 JOLTS 职位空缺' },
-  { key: 'treasury', label: '美债', icon: '🏛️', desc: '拍卖结果、Bill 占比、QRA 与海外 TIC 持仓' },
-  { key: 'fed', label: '美联储', icon: '🦅', desc: 'FOMC 声明纪要、官员演讲与鹰鸽立场追踪' },
-  { key: 'geo', label: '地缘与政治风险', icon: '🧭', desc: 'Polymarket 预测市场焦点、异动与概率走势' },
+  { key: 'assets', section: 'global', label: '大类资产', icon: '🌍', desc: '股/债/商品/ETF/外汇/加密六板块与相关性' },
+  { key: 'geo', section: 'global', label: '地缘与政治风险', icon: '🧭', desc: 'Polymarket 预测市场焦点、异动与概率走势' },
+  { key: 'rates', section: 'us', label: '利率', icon: '🏦', desc: '曲线形态研判、实际利率与联储预期四段文' },
+  { key: 'credit', section: 'us', label: '信用周期', icon: '💳', desc: 'OAS 分层、SLOOS 信贷标准与压力指数' },
+  { key: 'liquidity', section: 'us', label: '美元流动性', icon: '💧', desc: '净流动性、RRP/TGA 与 LPI 压力指数' },
+  { key: 'vol', section: 'us', label: '波动率', icon: '🌪️', desc: 'VIX 水平、期限结构与 30 指数全景' },
+  { key: 'inflation', section: 'us', label: '通胀', icon: '📈', desc: 'CPI/PCE 分项、预期与 Shapiro 供需分解' },
+  { key: 'labor', section: 'us', label: '就业', icon: '👷', desc: '失业率、非农、初请与 JOLTS 职位空缺' },
+  { key: 'treasury', section: 'us', label: '美债', icon: '🏛️', desc: '拍卖结果、Bill 占比、QRA 与海外 TIC 持仓' },
+  { key: 'fed', section: 'us', label: '美联储', icon: '🦅', desc: 'FOMC 声明纪要、官员演讲与鹰鸽立场追踪' },
+  { key: 'cn-equities', section: 'china', label: '权益市场', icon: '🀄', desc: 'A股 8 大宽基、港股与中概龙头及双地折溢价' },
+  { key: 'cn-rates', section: 'china', label: '中债与利差', icon: '📐', desc: '中债全曲线、中美 2Y/10Y/30Y 利差与 AAA 信用利差' },
+  { key: 'cn-liquidity', section: 'china', label: '央行与流动性', icon: '🌊', desc: '7天/隔夜逆回购、LPR、FDR007 与非银分层' },
+  { key: 'cn-credit', section: 'china', label: '社融与信用', icon: '🧾', desc: '社融存量同比、政府债占比、中长期贷款与 M1−M2' },
+  { key: 'cn-inflation', section: 'china', label: '通胀与内需', icon: '🏠', desc: 'CPI/PPI 剪刀差、社零、居民收支与房地产' },
+  { key: 'cn-growth', section: 'china', label: '景气与外贸', icon: '🚢', desc: 'PMI 分项热力、工业增加值与货物进出口' },
+];
+const TOPIC_SECTIONS = [
+  { key: 'global', title: '全球与跨市场' },
+  { key: 'us', title: '美国宏观' },
+  { key: 'china', title: '中国宏观' },
 ];
 // 共识卡口径（卡底折叠）：符号含义与判定门槛一段，成员判据逐行列出。
 // 文本里的换行由 .re-sec-note > div 的 white-space: pre-line 保留。
@@ -118,15 +142,37 @@ const CONS_NOTES = {
     '· 实际利率：DFII10 近 1 月变化',
     '· 财政：TGA 近 1 月变化',
   ].join('\n'),
+  cn_market: [
+    '✓ risk-on · ✗ risk-off（XSHG / XHKG 交易日历判定票龄）',
+    '· A股趋势：沪深300 收盘 vs MA60、MA20 vs MA60',
+    '· 离岸趋势：恒生科技 收盘 vs MA60、MA20 vs MA60',
+    '· 两市交投：沪深成交额 MA5 / MA60（≥1.15 放量 / ≤0.85 缩量）',
+    '· 宽基广度：8 大 A 股宽基站上 MA60 占比',
+    '· 汇率约束：USDCNH 近 1 月变化',
+    '· 境内信用利差：3Y AAA 中短票相对国债利差近 1 月变化',
+  ].join('\n'),
+  cn_macro: [
+    '✓ 宽松 · ✗ 紧缩（日频按 XSHG 日历，月频 45 自然日票龄）',
+    '· 中国政策利率：1Y LPR 与逆回购利率近 3 月变动',
+    '· 银行间资金：FDR007 5日均值减政策逆回购利率',
+    '· 中债曲线：中债 2s10s（或 1s10s）利差水平',
+    '· 中美利差：中债10Y − 美债10Y 近 1 月变化',
+    '· 社融与货币：社融存量同比 3M 变化 + M1−M2 3M 变化',
+    '· PMI景气：制造业 PMI 水平（≥50.2 / ≤49.5）',
+  ].join('\n'),
 };
 // 共识成员名 → 专题组键（共识投 off 票的成员对应专题同步升入热卡）
 const CONS_MEMBER_TOPIC = {
   趋势: 'assets', 波动率: 'vol', 广度: 'assets', 信用: 'credit', 期权结构: 'assets', 卖空: 'assets',
   政策路径: 'rates', 净流动性: 'liquidity', 货币市场: 'liquidity', 曲线: 'rates', 实际利率: 'rates', 财政: 'treasury',
+  A股趋势: 'cn-equities', 离岸趋势: 'cn-equities', 两市交投: 'cn-equities', 宽基广度: 'cn-equities',
+  汇率约束: 'assets', 境内信用利差: 'cn-rates', 中国政策利率: 'cn-liquidity', 银行间资金: 'cn-liquidity',
+  中债曲线: 'cn-rates', 中美利差: 'cn-rates', 社融与货币: 'cn-credit', PMI景气: 'cn-growth',
 };
 // 板块 → 板块页（行情视角快照的挂链，同 SITE_NAV 派生）
 const BOARD_LINKS = {
-  equities: '/assets/equities.html', bonds: '/assets/bonds.html', commodities: '/assets/commodities.html',
+  equities: '/assets/equities.html', cn_equities: '/china/equities/',
+  bonds: '/assets/bonds.html', commodities: '/assets/commodities.html',
   sectors: '/assets/etfs.html', crypto: '/assets/crypto.html', fx: '/assets/fx.html',
   volatility: '/volatility/',
 };
@@ -182,6 +228,19 @@ function fmtMemberSub(m) {
       case '2s10s': return `2s10s ${sign(v, 0)}bp`;
       case 'DFII10 1M': return `1M ${sign(v, 0)}bp`;
       case 'TGA 1M': return `TGA ${sign(v, 0)}B`;
+      case '成交额 MA5/MA60': return `量比 ${v.toFixed(2)}x`;
+      case '宽基站上 MA60': return `${v.toFixed(0)}%`;
+      case 'USDCNH 1M': return `1M ${sign(v, 3)}`;
+      case '3Y AAA 利差 1M': return `1M ${sign(v, 1)}bp`;
+      case '1Y LPR 3M': return `LPR ${sign(v, 0)}bp`;
+      case '逆回购利率': return `OMO ${v.toFixed(2)}%`;
+      case 'FDR007−逆回购': return `利差 ${sign(v, 0)}bp`;
+      case '中债 2s10s': return `2s10s ${sign(v, 0)}bp`;
+      case '中债 1s10s': return `1s10s ${sign(v, 0)}bp`;
+      case '中美10Y 1M': return `1M ${sign(v, 0)}bp`;
+      case '社融同比 3M': return `社融 ${sign(v, 1)}pp`;
+      case 'M1−M2 3M': return `M1−M2 ${sign(v, 1)}pp`;
+      case '制造业 PMI': return `PMI ${v.toFixed(1)}`;
       default:
         // VIX 水平那个子信号名以 VIX 开头（“VIX 期限斜率”已在上面单独分支）
         if (s.name.startsWith('VIX')) return `VIX ${v.toFixed(1)}`;
@@ -217,13 +276,17 @@ function hotTopicReasons(d, cons, byKey) {
     '美元-信用负相关': '美元压信用',
     '债波压制股市': '债波压制',
     '债波与股市同向': '股债波共振',
+    '中债-汇率强负相关': '债汇负相关',
+    '中债-汇率正相关': '债汇同向',
+    '恒生科技-纳指高度共振': '科网共振',
+    '恒生科技-纳指脱钩': '科网脱钩',
   };
   for (const a of d.alerts || []) {
     const raw = String(a.title || '').split(' — ')[0];
     const short = ALERT_SHORT[raw] || raw;
     for (const k of a.topics || []) push(k, `报警·${short}`);
   }
-  for (const grp of [cons?.market, cons?.macro]) {
+  for (const grp of [cons?.market, cons?.macro, cons?.cn_market, cons?.cn_macro]) {
     for (const m of grp?.members || []) {
       const k = CONS_MEMBER_TOPIC[m.name];
       if (m.present && m.vote === 'off' && k) push(k, `共识·${m.name}✗`);
@@ -265,7 +328,7 @@ async function load() {
 
   // brief 主端点（驱动全页）挂了 = 整页真没数据，R.get 抛给页级 catch；
   // 其余均为次要端点走 getOpt，缺源段级容错
-  const [d, rex, cons, homeLines, overview, volDash, aiCycle] = await Promise.all([
+  const [d, rex, cons, homeLines, overview, volDash, aiCycle, cnEq, cnRates, cnLiq] = await Promise.all([
     R.get('/api/daily-brief'),
     R.getOpt('/api/rate-expectations'),
     R.getOpt('/api/consensus'),
@@ -273,22 +336,25 @@ async function load() {
     R.getOpt('/api/assets/overview'),
     R.getOpt('/api/volatility/dashboard'),
     R.getOpt('/api/ai-cycle'),
+    R.getOpt('/api/china/equities'),
+    R.getOpt('/api/china/rates'),
+    R.getOpt('/api/china/liquidity'),
   ]);
   const ind = d.indicators || {};
 
-  // 页头多源时效标签（各分组观测日一段，文案组装见 R.asOf）。
-  // 每段带第三项 = 该组在 src/data_freshness.py 里的数据集路径，超预算时段变告警色。
+  // 页头多源时效标签（聚合为 4 段以内：全球资产 / 美国宏观 / 中国市场 / 中国宏观）
   const g = ind.groups || {};
-  const FRESH = {
-    '资产': 'data/yfinance/asset_prices.csv',
-    '利率/利差': ['data/fred/rates/rates.csv', 'data/fred/volatility/volatility.csv'],
-    '流动性': 'data/fred/liquidity/liquidity.csv',
-  };
-  const segs = Object.entries(g).map(([label, d]) => [label, d, FRESH[label]]);
+  const usMacroDate = [g['利率/利差'], g['流动性']].filter(Boolean).sort().pop();
+  const segs = [
+    ['全球资产', g['资产'], 'data/yfinance/asset_prices.csv'],
+    ['美国宏观', usMacroDate, ['data/fred/rates/rates.csv', 'data/fred/liquidity/liquidity.csv']],
+    ['中国市场', cnEq?.as_of, 'data/china/indices/000300.SS.csv'],
+    ['中国宏观', cnRates?.as_of, 'data/china/rates/cgb_curve.csv'],
+  ].filter(s => s[1]);
   R.setAsOf(segs.length ? segs : (ind.as_of ? [['快照', ind.as_of]] : '—'));
   R.foot(d.generator, {
-    src: 'FRED（rates / volatility / liquidity）· yfinance（asset_prices）· Polymarket',
-    note: '情景为规则匹配结果，经济机制仍需原始数据与事件验证',
+    src: 'FRED · yfinance · Polymarket · 中债登 · 中国货币网 · 人民银行 · 国家统计局 · 中证/国证指数',
+    note: '情景为规则匹配结果，中美市场分别按 XNYS / XSHG / XHKG 交易日历定稿',
   });
 
   // ── 头版导语条：主线与锚点 + 三类投资者视角（主端点 /api/daily-brief 直出）──
@@ -319,51 +385,54 @@ async function load() {
     }
   } catch (e) { R.fail(['db-summary'], e); }
 
-  // ── 头条区三卡：市场/宏观共识 + 市场背景 kv 行 ──
+  // ── 头条区四卡：美国市场/宏观 + 中国市场/宏观共识 ──
   try {
     const c = cons;
     const NA = '<span class="db-hero-na">共识数据缺失（/api/consensus 不可达，确认服务已启动或重跑 export_pages）</span>';
-    const mkt = document.getElementById('db-sc-market');
-    const mac = document.getElementById('db-sc-macro');
-    if (c && c.market && c.macro) {
-      const member = (m) => {
-        // 缺席直接展示「缺席」文字，不附加符号
-        const mark = !m.present ? '' : m.vote === 'on' ? '✓' : m.vote === 'off' ? '✗' : '—';
-        const mcls = !m.present ? 'absent' : m.vote === 'on' ? 'on' : m.vote === 'off' ? 'off' : 'abst';
-        const href = (c.page_links || {})[m.name] || '#';
-        const subs = (m.subs || []).filter(s => s.value != null).map(s => `${s.name}: ${s.value}`).join(' / ');
-        const tip = [m.name, subs, m.as_of].filter(Boolean).join(' · ');
-        const subTxt = fmtMemberSub(m);
-        return `<a class="db-hv-member db-hv-member--${mcls}" href="${R.esc(href)}" title="${R.esc(tip)}">
-          <span class="db-hv-top">${R.esc(m.name)}${mark ? `<i>${mark}</i>` : ''}</span>
-          <small class="db-hv-sub">${subTxt}</small>
-        </a>`;
-      };
-      const scBody = (card) => `
-        <div class="db-sc-row">
-          <div class="db-sc-state"><b class="cons-state cons-state--${card.cls || 'na'}">${R.esc(card.state)}</b></div>
-          <div class="db-sc-votes">${card.members.map(member).join('')}</div>
-        </div>`;
-      mkt.innerHTML = scBody(c.market);
-      mac.innerHTML = scBody(c.macro);
-      mkt.append(R.secNote(CONS_NOTES.market, { fold: true }));
-      mac.append(R.secNote(CONS_NOTES.macro, { fold: true }));
-      const mmeta = document.getElementById('db-sc-market-meta');
-      const ameta = document.getElementById('db-sc-macro-meta');
-      if (mmeta) mmeta.textContent = `参与 ${c.market.n_present}/${c.market.n_members}${c.finalized === false ? ' · 盘中临时值' : ''}`;
-      if (ameta) ameta.textContent = `参与 ${c.macro.n_present}/${c.macro.n_members}`;
-    } else {
-      mkt.innerHTML = NA; mac.innerHTML = NA;
-    }
-  } catch (e) { R.fail(['db-sc-market', 'db-sc-macro'], e); }
+    const slots = [
+      ['db-sc-market', 'db-sc-market-meta', c?.market, CONS_NOTES.market, c?.finalized === false],
+      ['db-sc-macro', 'db-sc-macro-meta', c?.macro, CONS_NOTES.macro, false],
+      ['db-sc-cn-market', 'db-sc-cn-market-meta', c?.cn_market, CONS_NOTES.cn_market, c?.cn_finalized === false],
+      ['db-sc-cn-macro', 'db-sc-cn-macro-meta', c?.cn_macro, CONS_NOTES.cn_macro, false],
+    ];
+    const member = (m) => {
+      const mark = !m.present ? '' : m.vote === 'on' ? '✓' : m.vote === 'off' ? '✗' : '—';
+      const mcls = !m.present ? 'absent' : m.vote === 'on' ? 'on' : m.vote === 'off' ? 'off' : 'abst';
+      const href = (c?.page_links || {})[m.name] || '#';
+      const subs = (m.subs || []).filter(s => s.value != null).map(s => `${s.name}: ${s.value}`).join(' / ');
+      const tip = [m.name, subs, m.as_of].filter(Boolean).join(' · ');
+      const subTxt = fmtMemberSub(m);
+      return `<a class="db-hv-member db-hv-member--${mcls}" href="${R.esc(href)}" title="${R.esc(tip)}">
+        <span class="db-hv-top">${R.esc(m.name)}${mark ? `<i>${mark}</i>` : ''}</span>
+        <small class="db-hv-sub">${subTxt}</small>
+      </a>`;
+    };
+    const scBody = (card) => `
+      <div class="db-sc-row">
+        <div class="db-sc-state"><b class="cons-state cons-state--${card.cls || 'na'}">${R.esc(card.state)}</b></div>
+        <div class="db-sc-votes">${card.members.map(member).join('')}</div>
+      </div>`;
+    slots.forEach(([elId, metaId, card, noteText, isTemp]) => {
+      const el = document.getElementById(elId);
+      const metaEl = document.getElementById(metaId);
+      if (!el) return;
+      if (card) {
+        el.innerHTML = scBody(card);
+        el.append(R.secNote(noteText, { fold: true }));
+        if (metaEl) metaEl.textContent = `参与 ${card.n_present}/${card.n_members}${isTemp ? ' · 盘中临时值' : ''}`;
+      } else {
+        el.innerHTML = NA;
+      }
+    });
+  } catch (e) { R.fail(['db-sc-market', 'db-sc-macro', 'db-sc-cn-market', 'db-sc-cn-macro'], e); }
 
-  // ── 市场背景卡：联邦基金目标区间 + FOMC 下次 + 市场隐含 + 衰退概率 ──
-  // 4 行全部为宏观政策/周期锚点（「地缘 24h 榜首 $1.17M」纯成交额无信息量且下层已有地缘专题卡，移除）
+  // ── 市场背景卡：按美国 / 中国分区展示政策锚与市场背景 ──
   try {
     const box = document.getElementById('db-bg-body');
-    const items = [];
+    const usItems = [];
+    const cnItems = [];
     if (d.fomc?.target_lower != null && d.fomc?.target_upper != null) {
-      items.push({
+      usItems.push({
         label: '目标利率', note: 'FFR 区间',
         value: `<a class="db-bg-link" href="/rates/fed-funds.html" title="点击进入联邦基金利率专题">${d.fomc.target_lower.toFixed(2)}–${d.fomc.target_upper.toFixed(2)}% ↗</a>`,
       });
@@ -372,7 +441,7 @@ async function load() {
     if (nx) {
       const days = Math.ceil((new Date(nx.year, nx.month - 1, nx.end_day) - new Date()) / 86400000);
       const next = `${nx.year}-${String(nx.month).padStart(2, '0')}-${String(nx.end_day).padStart(2, '0')}`;
-      items.push({
+      usItems.push({
         label: 'FOMC 下次', note: days > 0 ? `${days} 天后` : '进行中',
         value: `<a class="db-bg-link" href="/rates/pricing.html" title="点击进入利率定价与会期隐含概率专题">${next} ↗</a>`,
       });
@@ -381,7 +450,7 @@ async function load() {
       const m = rex.meetings[0];
       const p = Math.max(m.prob_cut, m.prob_hold, m.prob_hike);
       const k = p === m.prob_cut ? '降息' : p === m.prob_hike ? '加息' : '按兵不动';
-      items.push({
+      usItems.push({
         label: '市场隐含', note: 'ZQ 期货',
         value: `<a class="db-bg-link" href="/rates/pricing.html" title="点击进入利率定价专题查看 ZQ 与 Polymarket 双源对比">${k} ${(p * 100).toFixed(0)}% ↗</a>`,
       });
@@ -390,13 +459,55 @@ async function load() {
     if (pm?.prob != null) {
       const pct = (pm.prob * 100).toFixed(1).replace(/\.0$/, '');
       const y = (pm.end_date || '').slice(0, 4);
-      items.push({
+      usItems.push({
         label: `衰退 ${y}`, note: 'Polymarket',
         value: `<a class="db-bg-link" href="/geo/" title="${R.esc(pm.title)}（Polymarket ${R.esc(d.polymarket.as_of || '')}）· 点击进入地缘与政治风险专题">${pct}% ↗</a>`,
       });
     }
-    if (items.length) box.replaceChildren(R.kvRows(items));
-    else box.innerHTML = '<span class="db-hero-na">暂无背景数据</span>';
+    if (cnLiq?.cards?.lpr_1y != null) {
+      cnItems.push({
+        label: 'LPR', note: '1Y / 5Y',
+        value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.lpr_1y.toFixed(2)}% / ${cnLiq.cards.lpr_5y?.toFixed(2) ?? '—'}% ↗</a>`,
+      });
+    }
+    if (cnLiq?.cards?.policy_rate != null) {
+      cnItems.push({
+        label: cnLiq.cards.policy_label || '逆回购利率', note: '央行政策锚',
+        value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.policy_rate.toFixed(2)}% ↗</a>`,
+      });
+    }
+    if (cnLiq?.cards?.fdr007 != null) {
+      cnItems.push({
+        label: 'FDR007', note: '银行间资金',
+        value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.fdr007.toFixed(2)}% ↗</a>`,
+      });
+    }
+    if (cnRates?.cards?.cgb_10y != null) {
+      cnItems.push({
+        label: '中债 10Y', note: '中美10Y利差',
+        value: `<a class="db-bg-link" href="/china/rates/" title="点击进入中债与利差专题">${cnRates.cards.cgb_10y.toFixed(2)}% (${cnRates.cards.us_cn_10y_bp != null ? cnRates.cards.us_cn_10y_bp.toFixed(0) + 'bp' : '—'}) ↗</a>`,
+      });
+    }
+    const cols = [
+      ['美国政策与市场', usItems],
+      ['中国政策与市场', cnItems],
+    ].filter(([, arr]) => arr.length);
+    if (cols.length) {
+      const split = document.createElement('div');
+      split.className = 'db-bg-split';
+      for (const [title, arr] of cols) {
+        const col = document.createElement('div');
+        col.className = 'db-bg-col';
+        const h = document.createElement('div');
+        h.className = 'db-bg-col-title';
+        h.textContent = title;
+        col.append(h, R.kvRows(arr));
+        split.appendChild(col);
+      }
+      box.replaceChildren(split);
+    } else {
+      box.innerHTML = '<span class="db-hero-na">暂无背景数据</span>';
+    }
   } catch (e) { R.fail(['db-bg-body'], e); }
 
   // ── 左卡：三种可能解释（收进头条区，命中情景置顶展开，未触发紧凑折叠）──
@@ -539,21 +650,27 @@ async function load() {
     }
   } catch (e) { R.fail(['db-ai-cycle'], e); }
 
-  // ── 分专题今日研判（合体网格：10 个专题全展示，有信号的置顶并标注具体触发原因，自带当日一句话）──
+  // ── 分专题今日研判（按全球与跨市场 / 美国宏观 / 中国宏观三段分区，段内有信号置顶）──
   try {
     const box = document.getElementById('db-lines');
     const byKey = Object.fromEntries((homeLines?.lines || []).map(l => [l.key, l]));
     const reasonsMap = hotTopicReasons(d, cons, byKey);
-    const ordered = [
-      ...TOPIC_META.filter(m => reasonsMap.has(m.key)),
-      ...TOPIC_META.filter(m => !reasonsMap.has(m.key)),
-    ];
     const hotCount = TOPIC_META.filter(m => reasonsMap.has(m.key)).length;
     const sub = document.querySelector('#sec-topics .re-sec-sub');
     if (sub && hotCount) {
-      sub.textContent = `${hotCount} 个专题触发信号（已置顶并标注触发原因）· 点击卡片进入对应专题`;
+      sub.textContent = `全球 / 美国 / 中国三段分区 · ${hotCount} 个专题触发信号（段内置顶并标注触发原因）`;
     }
-    box.innerHTML = `<div class="db-line-cards">${ordered.map(m => topicCard(m, byKey[m.key], reasonsMap.get(m.key))).join('')}</div>`;
+    box.innerHTML = TOPIC_SECTIONS.map(sec => {
+      const items = TOPIC_META.filter(m => m.section === sec.key);
+      const ordered = [
+        ...items.filter(m => reasonsMap.has(m.key)),
+        ...items.filter(m => !reasonsMap.has(m.key)),
+      ];
+      return `<div class="db-topic-group">
+        <div class="db-topic-group-title">${R.esc(sec.title)}</div>
+        <div class="db-line-cards">${ordered.map(m => topicCard(m, byKey[m.key], reasonsMap.get(m.key))).join('')}</div>
+      </div>`;
+    }).join('');
   } catch (e) { R.fail(['db-lines'], e); }
 
   // ── 市场快照（当日涨跌，板块卡挂专题链接；sectors 取领涨前 2 + 领跌后 3，波动率取 5 个代表指数）──
@@ -565,13 +682,16 @@ async function load() {
     } else {
       // 顺序按标的行数重排：4 列下第一排全 5 行（齐平）、第二排 6/4/2 抬到 6 行高度，
       // 3 列下第一排全 5 行、第二排 5/6/4 抬到 6 行高度
+      const cnRows = [...(cnEq?.broad_indices || []).filter(r => ['000300.SS', '399006.SZ', '000688.SS'].includes(r.code)), ...(cnEq?.hk_indices || [])]
+        .map(r => ({ name: r.name, last: r.close, chg_pct: r.chg_1d_pct, date: r.date }));
       const boards = [
-        ['equities', '股指'], ['commodities', '商品'], ['sectors', '行业领涨/领跌'],
-        ['volatility', '波动率'], ['fx', '外汇'], ['bonds', '债券'], ['crypto', '加密'],
+        ['equities', '美股股指'], ['cn_equities', '中国宽基/港股'], ['commodities', '商品'],
+        ['sectors', '行业领涨/领跌'], ['volatility', '波动率'], ['fx', '外汇'], ['bonds', '债券'], ['crypto', '加密'],
       ];
       grid.innerHTML = boards.map(([key, label]) => {
         const rows = key === 'volatility' ? pickVolRows(volDash)
           : key === 'sectors' ? pickSectors(tables?.sectors || [])
+          : key === 'cn_equities' ? cnRows
           : (tables?.[key] || []);
         if (!rows.length) return '';
         return `<div class="db-board">
@@ -597,11 +717,16 @@ async function load() {
     const facts = [];
     const add = (f) => { if (f && f[1] != null && String(f[1]).length) facts.push(f); };
 
-    // 共识两卡：页面只画 ✓/✗/— 标记，state 这句话（成员投票聚合结论）正文里没有
-    for (const [label, grp] of [['市场共识', cons?.market], ['宏观共识', cons?.macro]]) {
+    // 共识四卡：页面只画 ✓/✗/— 标记，state 这句话（成员投票聚合结论）正文里没有
+    for (const [label, grp, isTemp] of [
+      ['美国市场共识', cons?.market, cons?.finalized === false],
+      ['美国宏观共识', cons?.macro, false],
+      ['中国市场共识', cons?.cn_market, cons?.cn_finalized === false],
+      ['中国宏观共识', cons?.cn_macro, false],
+    ]) {
       if (!grp) continue;
       add([label, `${grp.state || '—'} · ${grp.n_present ?? '—'}/${grp.n_members ?? '—'} 参与`,
-        '成员投票聚合' + (cons?.finalized === false ? ' · 盘中临时值' : '')]);
+        '成员投票聚合' + (isTemp ? ' · 盘中临时值' : '')]);
     }
 
     // 三情景：只有 matched 的那条是当日结论，evidence 是它命中的近 5 观测方向依据
@@ -678,6 +803,6 @@ async function load() {
     };
   });
 }
-load().catch(e => R.fail(['db-summary', 'db-sc-market', 'db-sc-macro', 'db-bg-body', 'db-scenarios', 'db-hero-sub', 'db-ai-cycle', 'db-lines', 'db-boards'], e));
+load().catch(e => R.fail(['db-summary', 'db-sc-market', 'db-sc-macro', 'db-sc-cn-market', 'db-sc-cn-macro', 'db-bg-body', 'db-scenarios', 'db-hero-sub', 'db-ai-cycle', 'db-lines', 'db-boards'], e));
 </script>
 </TopicLayout>

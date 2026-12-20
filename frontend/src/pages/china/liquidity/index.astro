@@ -1,0 +1,165 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="央行与流动性">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="银行间资金价格、非银分层与公开市场投放节奏">
+    <div id="cn-liq-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="政策利率走廊、FDR007、分层利差与 OMO 净投放">
+    <div id="cn-liq-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-corridor" title="银行间资金利率走势" sub="FDR007 / FR007 / FDR001 与 1Y LPR（%）" card>
+    <div id="cn-liq-corridor-chart" class="chart chart-md"></div>
+    <div id="cn-liq-corridor-note"></div>
+  </Section>
+
+  <div class="re-duo">
+    <Section id="sec-layering" title="非银流动性分层" sub="FR007 − FDR007 与 SHIBOR 3M − FDR007（bp）" card>
+      <div id="cn-liq-layer-chart" class="chart chart-md"></div>
+    </Section>
+    <Section id="sec-shibor" title="SHIBOR 期限结构" sub="最新 vs 1 月前（%）" card>
+      <div id="cn-liq-shibor-tbl"><div class="re-loading">加载中…</div></div>
+    </Section>
+  </div>
+
+  <Section id="sec-omo" title="央行公开市场操作（OMO）" sub="每日逆回购投放、到期与净投放（亿元）" card>
+    <div id="cn-liq-omo-chart" class="chart chart-md"></div>
+    <div id="cn-liq-omo-note"></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['资金利率', 'sec-corridor'],
+  ['非银分层', 'sec-layering'],
+  ['公开市场', 'sec-omo'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/liquidity');
+  R.setAsOf([
+    ['中国货币网', d.as_of],
+    ['中国人民银行', d.omo_as_of],
+  ]);
+
+  document.getElementById('cn-liq-judge').innerHTML =
+    R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  document.getElementById('cn-liq-kpi').replaceChildren(
+    R.cards([
+      { label: `${c.policy_label || '逆回购'}政策利率`, value: R.fmtPct(c.policy_rate), sub: `1Y LPR ${R.fmtPct(c.lpr_1y)} · 5Y LPR ${R.fmtPct(c.lpr_5y)}` },
+      { label: 'FDR007', value: R.fmtPct(c.fdr007), sub: `5D均 ${R.fmtPct(c.fdr007_ma5)} · 相对政策锚 ${c.fdr_vs_policy_bp == null ? '—' : (c.fdr_vs_policy_bp >= 0 ? '+' : '') + R.num(c.fdr_vs_policy_bp, 1) + 'bp'}` },
+      { label: '非银分层 (FR007−FDR007)', value: c.layering_bp == null ? '—' : `${R.num(c.layering_bp, 1)}bp`, sub: `FR007 ${R.fmtPct(c.fr007)} · FDR001 ${R.fmtPct(c.fdr001)}` },
+      { label: 'OMO 近 5 日累计净投放', value: c.omo_net_5d_100m_cny == null ? '—' : `${c.omo_net_5d_100m_cny >= 0 ? '+' : ''}${R.num(c.omo_net_5d_100m_cny, 0)} 亿`, sub: `最新单日 ${c.omo_latest_net_100m_cny == null ? '—' : (c.omo_latest_net_100m_cny >= 0 ? '+' : '') + R.num(c.omo_latest_net_100m_cny, 0) + ' 亿'}` },
+    ])
+  );
+
+  const s = d.series || {};
+  R.mkChart('cn-liq-corridor-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(3) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: 'FDR007', type: 'line', showSymbol: false, data: s.fdr007 || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: 'FR007', type: 'line', showSymbol: false, data: s.fr007 || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
+          { name: 'SHIBOR 1W', type: 'line', showSymbol: false, data: s.shibor_1w || [], lineStyle: { width: 1.5, type: 'dotted' }, itemStyle: { color: colors.green } },
+          { name: 'SHIBOR 3M', type: 'line', showSymbol: false, data: s.shibor_3m || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.purple } },
+          { name: `${c.policy_label || '逆回购'}政策锚`, type: 'line', showSymbol: false, step: 'end', data: s.policy_rate || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.red } },
+          { name: '1Y LPR', type: 'line', showSymbol: false, step: 'end', data: s.lpr_1y || [], lineStyle: { width: 1, type: 'dashed' }, itemStyle: { color: colors.gray } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-liq-corridor-note')
+    .replaceChildren(R.secNote('FDR007 反映存款类机构质押式回购利率，贴近央行政策利率中枢；FR007 涵盖非银机构融资成本。', { fold: true }));
+
+  R.mkChart('cn-liq-layer-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : `${Number(v).toFixed(1)} bp`) },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value} bp' } },
+        series: [
+          { name: 'FR007−FDR007', type: 'line', showSymbol: false, data: s.layering_bp || [], lineStyle: { width: 2 }, itemStyle: { color: colors.red } },
+          { name: 'SHIBOR3M−FDR007', type: 'line', showSymbol: false, data: s.term_bp || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.blue } },
+        ],
+      },
+      colors
+    )
+  );
+
+  const bpSpan = (v) => {
+    if (v == null) return '—';
+    const cls = v > 0 ? 'up' : v < 0 ? 'down' : 'neutral';
+    return `<span class="${cls}">${R.fmtChg('bp', v)}</span>`;
+  };
+  document.getElementById('cn-liq-shibor-tbl').replaceChildren(
+    R.table(
+      ['期限', '最新 (%)', '1月前 (%)', '1M变化 (bp)'],
+      d.shibor_curve || [],
+      {
+        tenor: (v) => R.esc(v),
+        latest: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        m1: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        chg_1m_bp: bpSpan,
+      },
+      ['tenor', 'latest', 'm1', 'chg_1m_bp'],
+      true
+    )
+  );
+
+  const omo = d.omo_recent || [];
+  R.mkChart('cn-liq-omo-chart', (colors) =>
+    reSyncLegend({
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0 },
+      xAxis: { type: 'time' },
+      yAxis: { type: 'value', axisLabel: { formatter: '{value} 亿' } },
+      series: [
+        { name: '投放量', type: 'bar', data: omo.map((r) => [r.date, r.total_100m_cny]), itemStyle: { color: colors.blue } },
+        { name: '净投放', type: 'line', showSymbol: true, data: omo.map((r) => [r.date, r.net_100m_cny]), lineStyle: { width: 2 }, itemStyle: { color: colors.orange } },
+      ],
+    })
+  );
+  document
+    .getElementById('cn-liq-omo-note')
+    .replaceChildren(R.secNote('到期量由前序 7 天与隔夜逆回购自然到期日顺延至下一公告工作日推算，净投放 = 当日投放 − 当日到期。', { fold: true }));
+
+  R.foot(d.generator, {
+    src: '中国货币网（FrrHis / ShiborHis / LprHis）· 中国人民银行公开市场业务公告',
+    note: '利率单位为 %，分层利差单位为 bp，OMO 投放与净投放单位为亿元人民币',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-liquidity', () => ({
+      title: '中国央行与流动性',
+      src: '中国货币网 · 中国人民银行',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['政策利率与 LPR', `${c.policy_label || '逆回购'} ${R.fmtPct(c.policy_rate)}`, `1Y LPR ${R.fmtPct(c.lpr_1y)} · 5Y LPR ${R.fmtPct(c.lpr_5y)}`],
+        ['FDR007 / FR007', `${R.fmtPct(c.fdr007)} / ${R.fmtPct(c.fr007)}`, `分层 ${R.num(c.layering_bp, 1)}bp`],
+        ['OMO 净投放', `近5日 ${R.num(c.omo_net_5d_100m_cny, 0)} 亿元`, `最新单日 ${R.num(c.omo_latest_net_100m_cny, 0)} 亿元`],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-liq-judge', 'cn-liq-kpi', 'cn-liq-shibor-tbl'], e));
+</script>
+</TopicLayout>

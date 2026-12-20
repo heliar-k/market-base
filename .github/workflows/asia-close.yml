@@ -1,0 +1,98 @@
+name: asia-close
+
+# 亚太收盘自动数据班次：工作日北京时间 18:12（UTC 10:12）由 Cloudflare Worker 派发，
+# YAML schedule 保留作兜底。18:12 跨过 A 股收盘（15:00）、港股收盘（16:00）、中国货币网定盘（17:00）、
+# 人民银行月度金融统计报告（17:00）与中债登日终全曲线发布（17:30），单次收齐中国侧全量定稿数据。
+
+on:
+  schedule:
+    - cron: "15 10 * * 1-5"   # 工作日 UTC 10:15（北京 18:15）兜底；精准派发走 CF Worker UTC 10:12
+  workflow_dispatch: {}
+
+concurrency:
+  group: data-fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Sync to latest main
+        run: git pull --rebase origin main
+
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install deps
+        run: uv sync
+
+      # fetch_cfets 降级 Barchart 走无头浏览器时需要；与 daily-full 共用 lock 缓存键
+      - name: Cache playwright chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - name: Install playwright chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: 拉取中国权益、中债、货币市场、社融与宏观数据
+        env:
+          YF_NO_PROXY: "1"
+        run: |
+          set +e
+          for f in fetch_cn_equity fetch_cgb fetch_cn_money fetch_pbc_credit fetch_cn_macro fetch_nbs_monthly fetch_nbs_household fetch_cfets fetch_fx; do
+            echo "===== START $f ====="
+            bash "bin/$f" || FAILED="$FAILED $f"
+          done
+          [ -n "$FAILED" ] && echo "失败:$FAILED" && echo "FAILED_LIST=$FAILED" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: 重算跨资产相关性（含沪深300 / 恒生科技 / 中债10Y / USDCNH）
+        run: |
+          uv run python -m src.cross_asset || { echo "失败: cross_asset"; echo "FAILED_LIST=${FAILED_LIST} cross_asset" >> "$GITHUB_ENV"; }
+
+      - name: 多源共识层（中国两卡亚太收盘定稿）
+        run: |
+          uv run python -m src.consensus --finalize-cn || { echo "失败: consensus_cn"; echo "FAILED_LIST=${FAILED_LIST} consensus_cn" >> "$GITHUB_ENV"; }
+
+      - name: 中国数据时效断言（XSHG / XHKG 日历）
+        env:
+          YF_NO_PROXY: "1"
+        run: |
+          uv run python -m src.data_freshness --scope china || { echo "失败: data_freshness_cn"; echo "FAILED_LIST=${FAILED_LIST} data_freshness_cn" >> "$GITHUB_ENV"; }
+
+      - name: Commit and push updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "no data changes, skip commit"
+          else
+            NL=$'\n\n'
+            MSG="data: asia-close auto-fetch ($(date -u +%F))"
+            [ -n "$FAILED_LIST" ] && MSG="$MSG${NL}失败:$FAILED_LIST"
+            git commit -m "$MSG"
+            git pull --rebase origin main || { git rebase --abort; exit 1; }
+            git push "https://x-access-token:${{ secrets.DATA_PUSH_TOKEN }}@github.com/heliar-k/market-base.git" HEAD:main
+            echo "DATA_PUSHED=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: 触发 Pages 部署
+        if: env.DATA_PUSHED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml --ref main
+
+      - name: 失败汇总
+        if: env.FAILED_LIST != ''
+        run: |
+          echo "本班次存在失败源: $FAILED_LIST"
+          exit 1

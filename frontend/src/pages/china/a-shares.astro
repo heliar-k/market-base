@@ -1,0 +1,156 @@
+---
+import TopicLayout from '../../layouts/TopicLayout.astro';
+import Section from '../../components/Section.astro';
+---
+<TopicLayout title="A股宽基与龙头">
+  <div class="page-toc" id="page-toc"></div>
+
+  <div class="re-duo">
+    <Section id="sec-turnover" title="日成交额走势" sub="上证 + 深证（近 2 年 · 亿元）" card>
+      <div id="cn-turnover-chart" class="chart chart-md"></div>
+      <div id="cn-turnover-note"></div>
+    </Section>
+    <Section id="sec-turnover-hist" title="5 日成交额变化分布" sub="历史坐标" card>
+      <div id="cn-turnover-hist" class="chart chart-md"></div>
+      <div id="cn-turnover-hist-note"></div>
+    </Section>
+  </div>
+
+  <Section id="sec-broad" title="8 大 A 股宽基表现" sub="大盘价值、中小盘与成长风格横截面" card>
+    <div id="cn-a-broad"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-leaders" title="核心 A 股龙头" sub="消费、新能源、半导体、AI 算力与金融代表（人民币计价）" card>
+    <div id="cn-a-leaders"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['两市成交额', 'sec-turnover'],
+  ['宽基表现', 'sec-broad'],
+  ['核心龙头', 'sec-leaders'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/equities');
+  R.setAsOf([
+    ['中证指数', d.as_of],
+    ['国证指数', d.as_of],
+    ['Yahoo Finance', d.as_of],
+  ]);
+
+  const turnover = d.series?.turnover || [];
+  const t = d.cards?.turnover || {};
+  R.mkChart('cn-turnover-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : `${Number(v).toFixed(0)} 亿`) },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', axisLabel: { formatter: '{value}' } },
+        series: [
+          {
+            name: '两市成交额（亿元）',
+            type: 'line',
+            showSymbol: false,
+            data: turnover,
+            lineStyle: { width: 2 },
+            itemStyle: { color: colors.blue },
+            areaStyle: { opacity: 0.12 },
+          },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-turnover-note')
+    .replaceChildren(
+      R.secNote(
+        `最新 ${R.num(t.latest, 0)} 亿元 · MA5 ${R.num(t.ma5, 0)} 亿 · MA60 ${R.num(t.ma60, 0)} 亿（比值 ${R.num(t.ratio, 2)}x）。`
+      )
+    );
+
+  let hc = null;
+  R.mkChart('cn-turnover-hist', (colors) => {
+    hc = R.histContext(turnover, colors, { window: 5, unit: '亿' });
+    return hc ? hc.option : {};
+  });
+  document.getElementById('cn-turnover-hist-note').replaceChildren(
+    R.secNote(
+      hc
+        ? `本 5 日变化 ${hc.cur >= 0 ? '+' : ''}${R.num(hc.cur, 0)} 亿 · 历史分位 ${R.num(hc.pct, 0)}% · 上一窗口 ${hc.prev >= 0 ? '+' : ''}${R.num(hc.prev, 0)} 亿。`
+        : '样本不足，暂无法绘制历史分布。'
+    )
+  );
+
+  const chg = (v) => (v == null ? '—' : R.chgSpan(v));
+  document.getElementById('cn-a-broad').replaceChildren(
+    R.table(
+      ['宽基指数', '代码', '最新点位', '1D', '5D', '20D', 'YTD', '52W分位', '距峰值', 'PE', 'MA60'],
+      d.broad_indices || [],
+      {
+        name: (v) => R.esc(v),
+        code: (v) => R.esc(v),
+        close: (v) => R.num(v, 1),
+        chg_1d_pct: (v) => chg(v),
+        chg_5d_pct: (v) => chg(v),
+        chg_20d_pct: (v) => chg(v),
+        ytd_pct: (v) => chg(v),
+        pct_52w: (v) => (v == null ? '—' : `${R.num(v, 0)}%`),
+        drawdown_pct: (v) => (v == null ? '—' : `${R.num(v, 1)}%`),
+        pe: (v) => (v == null ? '—' : `${R.num(v, 1)}x`),
+        above_ma60: (v) => (v ? '<span class="re-badge bull">高于</span>' : '<span class="re-badge bear">低于</span>'),
+      },
+      ['name', 'code', 'close', 'chg_1d_pct', 'chg_5d_pct', 'chg_20d_pct', 'ytd_pct', 'pct_52w', 'drawdown_pct', 'pe', 'above_ma60'],
+      true
+    )
+  );
+
+  document.getElementById('cn-a-leaders').replaceChildren(
+    R.table(
+      ['公司', '代码', '板块', '现价 (CNY)', '1D', '5D', '20D', 'YTD', '52W分位', '距高点', 'PE-TTM', 'MA60'],
+      d.a_leaders || [],
+      {
+        name: (v) => R.esc(v),
+        code: (v) => R.esc(v),
+        sector: (v) => R.esc(v),
+        close: (v) => `¥${R.num(v, 2)}`,
+        chg_1d_pct: (v) => chg(v),
+        chg_5d_pct: (v) => chg(v),
+        chg_20d_pct: (v) => chg(v),
+        ytd_pct: (v) => chg(v),
+        pct_52w: (v) => (v == null ? '—' : `${R.num(v, 0)}%`),
+        drawdown_pct: (v) => (v == null ? '—' : `${R.num(v, 1)}%`),
+        pe: (v) => (v == null ? '—' : `${R.num(v, 1)}x`),
+        above_ma60: (v) => (v ? '<span class="re-badge bull">高于</span>' : '<span class="re-badge bear">低于</span>'),
+      },
+      ['name', 'code', 'sector', 'close', 'chg_1d_pct', 'chg_5d_pct', 'chg_20d_pct', 'ytd_pct', 'pct_52w', 'drawdown_pct', 'pe', 'above_ma60'],
+      true
+    )
+  );
+
+  R.foot(d.generator, {
+    src: '中证指数 · 国证指数 · Yahoo Finance',
+    note: 'A 股个股采用未复权人民币收盘价；两市成交额为上证指数与深证成指成交额之和',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-a-shares', () => ({
+      title: 'A股宽基与龙头',
+      src: '中证指数 · 国证指数 · Yahoo Finance',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['两市日成交额', t.latest == null ? '—' : `${R.num(t.latest, 0)} 亿元`, `MA5/MA60 ${R.num(t.ratio, 2)}x`],
+        ...(d.broad_indices || []).slice(0, 4).map((r) => [r.name, `${R.num(r.close, 1)} · 1D ${R.fmtPct(r.chg_1d_pct)}`, `20D ${R.fmtPct(r.chg_20d_pct)}`]),
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-a-broad', 'cn-a-leaders'], e));
+</script>
+</TopicLayout>

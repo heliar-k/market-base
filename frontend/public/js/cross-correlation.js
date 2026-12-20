@@ -12,9 +12,10 @@ import { MACRO_COLORS, MACRO_LABELS } from './macro-common.js';
 // registerMacroTheme / reThemeECharts 为 echarts-theme.js 经典脚本全局（Phase 2 单轨化）
 
 // ── constants ──────────────────────────────────────────────────────────────
-const GROUP_ORDER = ['equity', 'bond', 'credit', 'commodity', 'crypto', 'fx', 'vol'];
+const GROUP_ORDER = ['equity', 'china', 'bond', 'credit', 'commodity', 'crypto', 'fx', 'vol'];
 const GROUP_LABELS = {
   equity: '美股',
+  china: '中国资产',
   bond: '国债',
   credit: '信用',
   commodity: '商品',
@@ -26,6 +27,7 @@ const GROUP_LABELS = {
 // canvas 侧（ECharts rich 标签）不认 var()/color-mix，由 GROUP_TEXT_COLORS() 在渲染期解析成文字档色值
 const GROUP_TOKENS = {
   equity: '--color-brand',
+  china: '--color-down',
   bond: '--chart-purple',
   credit: '--chart-violet',
   commodity: '--color-warn',
@@ -35,6 +37,7 @@ const GROUP_TOKENS = {
 };
 const GROUP_TEXT_TOKENS = {
   equity: '--accent-ink',
+  china: '--color-down-text',
   bond: '--chart-purple-text',
   credit: '--chart-violet-text',
   commodity: '--color-warn-text',
@@ -143,6 +146,38 @@ const ALERT_RULES = {
         min: -1.01,
         title: '负相关 — 波动正常传导',
         text: '债市波动上升伴随股票下跌，久期资产波动率主导风险偏好，属常态传导。',
+      },
+    ],
+  },
+  CGB10Y_USDCNH_30d: {
+    label: '中债10Y(CGB10Y)-离岸人民币(USDCNH)',
+    zones: [
+      {
+        min: 0.3,
+        title: '同向 — 收益率与汇率同步波动',
+        text: '中债收益率回升伴随离岸人民币走弱，通常受海外美元强弱或通胀外溢主导。',
+      },
+      { min: -0.3, title: '弱相关', text: '在岸债市利率与离岸人民币汇率联动温和。' },
+      {
+        min: -1.01,
+        title: '负相关 — 中美利差约束强化',
+        text: '中债收益率下行伴随 USDCNH 走高（人民币贬值），反映宽货币预期下的汇率外部约束。',
+      },
+    ],
+  },
+  HSTECH_NDX_30d: {
+    label: '恒生科技(HSTECH)-纳指100(NDX)',
+    zones: [
+      {
+        min: 0.3,
+        title: '正相关 — 中美科技风险共振',
+        text: '恒生科技与纳指 100 同步涨跌，全球科技流动性与风险偏好成为共同驱动。',
+      },
+      { min: -0.3, title: '弱相关', text: '中美科技资产各自交易本土基本面，联动偏弱。' },
+      {
+        min: -1.01,
+        title: '负相关 — 跨市场跷跷板分化',
+        text: '离岸中国科技与美股科技显著背离，资金存在跨市场再平衡特征。',
       },
     ],
   },

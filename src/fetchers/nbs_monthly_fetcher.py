@@ -10,8 +10,158 @@ import pandas as pd
 import requests
 
 from ..config import ROOT
+from .nbs_fetcher import (
+    IndicatorSpec,
+    SeriesSpec,
+    _current_month,
+    fetch_es_series,
+)
+from .nbs_fetcher import (
+    _new_session as _new_nbs_api_session,
+)
 
 INDEX_URL = "https://www.stats.gov.cn/english/PressRelease/"
+DEFAULT_MONTHLY_START = "201601MM"
+
+# 新版数据发布库（data.stats.gov.cn）月度序列规格：2016-01 起全历史
+# CPI 每五年调整一次基期分表，需按时间段拼接；数值为「上年同月/上年同期=100」，读取后减 100 得同比 %
+_CPI_YOY_SPECS = (
+    SeriesSpec(
+        cid="9d4eec43537742a7ab5d63db97fa2f51",
+        indicators=(
+            IndicatorSpec(
+                "e5c318ffdbbc4d38898e52b52267eb25",
+                "nbs_cpi_yoy_pct",
+                "居民消费价格指数 (上年同月=100)",
+                "%",
+            ),
+        ),
+    ),
+    SeriesSpec(
+        cid="809d2522b0fe4be89142650341b19083",
+        indicators=(
+            IndicatorSpec(
+                "4ae9047687934a6390984c21d6ddab96",
+                "nbs_cpi_yoy_pct",
+                "居民消费价格指数 (上年同月=100)",
+                "%",
+            ),
+        ),
+    ),
+    SeriesSpec(
+        cid="5c7452825c7c4dcba391db5ca7f335c5",
+        indicators=(
+            IndicatorSpec(
+                "53180dfb9c14411ba4b762307c85920c",
+                "nbs_cpi_yoy_pct",
+                "居民消费价格指数 (上年同月=100)",
+                "%",
+            ),
+        ),
+    ),
+)
+
+_CPI_YTD_SPECS = (
+    SeriesSpec(
+        cid="1fc05dd677a84f75b94e7f4e904a2b4f",
+        indicators=(
+            IndicatorSpec(
+                "250ce4acfdb147639e70b802ea26f714",
+                "nbs_cpi_ytd_yoy_pct",
+                "居民消费价格指数 (上年同期=100)",
+                "无",
+            ),
+        ),
+    ),
+    SeriesSpec(
+        cid="b0fa5fe955734cd8ad0edf111f0f5aa2",
+        indicators=(
+            IndicatorSpec(
+                "3ff99134a1ea45559c74c0c243268c5a",
+                "nbs_cpi_ytd_yoy_pct",
+                "居民消费价格指数 (上年同期=100)",
+                "无",
+            ),
+        ),
+    ),
+    SeriesSpec(
+        cid="8bdfe475d35f49b9aa7c7afe66d86136",
+        indicators=(
+            IndicatorSpec(
+                "3d3406361d1f4f0bbc7bfb5271a95313",
+                "nbs_cpi_ytd_yoy_pct",
+                "居民消费价格指数 (上年同期=100)",
+                "无",
+            ),
+        ),
+    ),
+)
+
+_PPI_YOY_SPEC = SeriesSpec(
+    cid="60e8b361f11c4a878c652a6487a25561",
+    indicators=(
+        IndicatorSpec(
+            "150633e52b9a470a9a9fd1b296dd6c5b",
+            "nbs_ppi_yoy_pct",
+            "工业生产者出厂价格指数 (上年同月=100)",
+            "无",
+        ),
+    ),
+)
+
+_PPI_YTD_SPEC = SeriesSpec(
+    cid="ddda8028eb234af1b4bdbac093e63bb0",
+    indicators=(
+        IndicatorSpec(
+            "12b8f37a7ea04309984121a616061223",
+            "nbs_ppi_ytd_yoy_pct",
+            "工业生产者出厂价格指数 (上年同期=100)",
+            "无",
+        ),
+    ),
+)
+
+_RETAIL_SPEC = SeriesSpec(
+    cid="d0cb882c7f27443ab6b3ef9421901961",
+    indicators=(
+        IndicatorSpec(
+            "aaac57d54d2e465d91bc9f3ea1a8618e",
+            "nbs_retail_sales_yoy_pct",
+            "社会消费品零售总额同比增长 (%)",
+            "%",
+        ),
+        IndicatorSpec(
+            "e3ca151b53d347b78d1e179e5ebf1d33",
+            "nbs_retail_sales_ytd_yoy_pct",
+            "社会消费品零售总额累计增长 (%)",
+            "%",
+        ),
+    ),
+)
+
+_RE_INV_SPEC = SeriesSpec(
+    cid="9206137ccf03460daa74b7799e0f3c31",
+    indicators=(
+        IndicatorSpec(
+            "205e08cba8c2409980db58c98da91b6f",
+            "nbs_real_estate_investment_ytd_yoy_pct",
+            "房地产投资_累计增长 (%)",
+            "%",
+        ),
+    ),
+)
+
+_RE_SALES_SPEC = SeriesSpec(
+    cid="0ae633cdb85f4a8397650831b2b27e50",
+    indicators=(
+        IndicatorSpec(
+            "50a37fbef1d04be68f15d82b711783bf",
+            "nbs_new_commercial_floor_space_sold_ytd_yoy_pct",
+            "新建商品房销售面积累计增长 (%)",
+            "%",
+        ),
+    ),
+)
 OUTPUT_PATH = ROOT / "data" / "china" / "nbs_monthly.csv"
 CACHE_PATH = ROOT / ".scratch" / "nbs_monthly" / "pages"
 
@@ -331,18 +481,57 @@ def fetch_nbs_monthly(cache_dir: Path | None = None, delay: float = 1.0) -> pd.D
     return releases_to_frame(records)
 
 
+def fetch_nbs_monthly_api(
+    start: str = DEFAULT_MONTHLY_START,
+    end: str | None = None,
+) -> pd.DataFrame:
+    """从国家统计局新版数据发布库拉取 2016 年起月度通胀、社零与房地产全量历史。"""
+    end = end or _current_month()
+    session = _new_nbs_api_session()
+    session.headers["Referer"] = (
+        "https://data.stats.gov.cn/dg/website/page.html#/pc/national/monthData"
+    )
+
+    def _concat_base100(specs: tuple[SeriesSpec, ...]) -> pd.DataFrame:
+        parts = [fetch_es_series(session, spec, start, end) for spec in specs]
+        df = pd.concat(parts).sort_index()
+        df = df[~df.index.duplicated(keep="last")]
+        return (df - 100.0).round(2)
+
+    cpi_yoy = _concat_base100(_CPI_YOY_SPECS)
+    cpi_ytd = _concat_base100(_CPI_YTD_SPECS)
+    ppi_yoy = (fetch_es_series(session, _PPI_YOY_SPEC, start, end) - 100.0).round(2)
+    ppi_ytd = (fetch_es_series(session, _PPI_YTD_SPEC, start, end) - 100.0).round(2)
+    retail = fetch_es_series(session, _RETAIL_SPEC, start, end).round(2)
+    re_inv = fetch_es_series(session, _RE_INV_SPEC, start, end).round(2)
+    re_sales = fetch_es_series(session, _RE_SALES_SPEC, start, end).round(2)
+
+    out = (
+        retail.join(cpi_yoy, how="outer")
+        .join(cpi_ytd, how="outer")
+        .join(ppi_yoy, how="outer")
+        .join(ppi_ytd, how="outer")
+        .join(re_inv, how="outer")
+        .join(re_sales, how="outer")
+        .sort_index()
+    )
+    out.index = pd.DatetimeIndex(out.index, name="date")
+    return out.reindex(columns=OUTPUT_COLUMNS)
+
+
 def main() -> None:
     from ._io import upsert_timeseries
 
-    parser = argparse.ArgumentParser(description="国家统计局英文发布稿月度与累计同比")
+    parser = argparse.ArgumentParser(description="国家统计局月度通胀、社零与房地产历史")
+    parser.add_argument("--start", default=DEFAULT_MONTHLY_START, help="起始月份，格式 YYYYMMMM")
+    parser.add_argument("--end", default=None, help="结束月份，格式 YYYYMMMM，默认当前月")
     parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
-    parser.add_argument("--cache-dir", type=Path, default=CACHE_PATH)
-    parser.add_argument("--delay", type=float, default=1.0, help="请求启动时刻的最小间隔秒数")
+    parser.add_argument("--backfill", action="store_true", help="全量覆盖输出文件")
     args = parser.parse_args()
 
-    df = fetch_nbs_monthly(cache_dir=args.cache_dir, delay=args.delay)
-    upsert_timeseries(args.output, df, column_order=OUTPUT_COLUMNS)
-    print(f"NBS 月度发布稿 → {args.output}（{len(df)} 个观测期末）")
+    df = fetch_nbs_monthly_api(start=args.start, end=args.end)
+    upsert_timeseries(args.output, df, backfill=args.backfill, column_order=OUTPUT_COLUMNS)
+    print(f"NBS 月度数据 → {args.output}（{len(df)} 个观测期末）")
     for column in OUTPUT_COLUMNS:
         series = df[column].dropna()
         print(
