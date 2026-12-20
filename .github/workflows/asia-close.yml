@@ -33,6 +33,15 @@ jobs:
       - name: Install deps
         run: uv sync
 
+      # fetch_cfets 降级 Barchart 走无头浏览器时需要；与 daily-full 共用 lock 缓存键
+      - name: Cache playwright chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - name: Install playwright chromium
+        run: uv run playwright install --with-deps chromium
+
       - name: 拉取中国权益、中债、货币市场、社融与宏观数据
         env:
           YF_NO_PROXY: "1"
@@ -54,6 +63,8 @@ jobs:
           uv run python -m src.consensus --finalize-cn || { echo "失败: consensus_cn"; echo "FAILED_LIST=${FAILED_LIST} consensus_cn" >> "$GITHUB_ENV"; }
 
       - name: 中国数据时效断言（XSHG / XHKG 日历）
+        env:
+          YF_NO_PROXY: "1"
         run: |
           uv run python -m src.data_freshness --scope china || { echo "失败: data_freshness_cn"; echo "FAILED_LIST=${FAILED_LIST} data_freshness_cn" >> "$GITHUB_ENV"; }
 

@@ -101,9 +101,10 @@ jobs:
         run: |
           uv run python -m src.bill_share || { echo "失败: bill_share"; echo "FAILED_LIST=${FAILED_LIST} bill_share" >> "$GITHUB_ENV"; }
 
-      - name: 多源共识层（派生，收盘定稿，ADR-0004）
+      - name: 多源共识层（派生，收盘定稿，ADR-0004；中美两套同步兜底定稿）
         run: |
           uv run python -m src.consensus || { echo "失败: consensus"; echo "FAILED_LIST=${FAILED_LIST} consensus" >> "$GITHUB_ENV"; }
+          uv run python -m src.consensus --finalize-cn || { echo "失败: consensus_cn"; echo "FAILED_LIST=${FAILED_LIST} consensus_cn" >> "$GITHUB_ENV"; }
 
       - name: Fetch OHLCV bars (yfinance, no TWS)
         env:
