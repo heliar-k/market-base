@@ -948,5 +948,6 @@ API 响应 `generator` 字段标记 `rules` / `llm`，前端无感。
 | `data/china/rates/cgb_curve.csv` | `./bin/fetch_cgb` | 中债登国债 `3M–30Y`、AAA 商业银行债与 AAA 中短票全曲线 + 中国货币网 `2Y` 收益率（同步写 `data/fred/rates/cgb.csv`） |
 | `data/china/liquidity/interbank_rates.csv` & `pbc_omo.csv` | `./bin/fetch_cn_money` | 中国货币网 `FDR/FR` 回购定盘、`SHIBOR` 全期限、`LPR` 1Y/5Y 与人民银行 OMO 投放/到期/净投放（`*_100m_cny` 为亿元人民币） |
 | `data/china/credit/tsf_money.csv` | `./bin/fetch_pbc_credit` | 人民银行社融存量（万亿）及同比、社融增量分项、M2/M1/M0 及同比、住户/企业中长期贷款（`*_100m_cny` 为亿元人民币） |
-| `data/china/macro/{pmi,industrial,trade}.csv` | `./bin/fetch_cn_macro` | 国家统计局英文发布稿 PMI 分项、规模以上工业增加值与货物进出口（`*_b_cny` 为十亿元人民币） |
+| `data/china/nbs_monthly.csv` | `./bin/fetch_nbs_monthly` | 国家统计局官方月度库（2016 年起）：CPI/PPI 同比与累计、社零、地产开发投资与新建商品房销售面积 |
+| `data/china/macro/{pmi,industrial,trade}.csv` | `./bin/fetch_cn_macro` | 国家统计局官方月度库（2016 年起）：PMI 分项、规模以上工业增加值与海关美元口径货物进出口（`*_b_usd` 十亿美元；高技术制造业同比由英文发布稿补充） |
 | `data/consensus/history_cn.csv` | `uv run python -m src.consensus --finalize-cn` | 中国市场卡 + 中国宏观卡亚太收盘定稿留痕（按 `XSHG` / `XHKG` 交易日历判定票龄） |

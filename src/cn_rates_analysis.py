@@ -186,9 +186,13 @@ def generate_cn_rates(root: Path = ROOT) -> dict[str, object]:
             }
         )
 
+    chg1m_txt = ""
+    if us_cn_10y_chg1m is not None:
+        chg1m_int = 0 if abs(us_cn_10y_chg1m) < 0.5 else round(us_cn_10y_chg1m)
+        chg1m_txt = f"（1M {chg1m_int:+d}bp）" if chg1m_int != 0 else "（1M 0bp）"
     summary_line = (
         f"中债 10Y {cgb_10y:.2f}% / 30Y {cgb_30y:.2f}%，中美 10Y 利差 {us_cn_10y_cur:.0f}bp"
-        + (f"（1M {us_cn_10y_chg1m:+.0f}bp）" if us_cn_10y_chg1m is not None else "")
+        + chg1m_txt
         if cgb_10y is not None and cgb_30y is not None and us_cn_10y_cur is not None
         else (signals[0]["text"].rstrip("。") if signals else "")
     )

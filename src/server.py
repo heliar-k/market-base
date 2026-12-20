@@ -1152,7 +1152,7 @@ def get_home_lines() -> dict:
         ),
         (
             "cn-equities",
-            "中国权益",
+            "权益市场",
             get_china_equities,
             lambda d: (d.get("summary_line", ""), d.get("as_of")),
         ),
@@ -1176,7 +1176,7 @@ def get_home_lines() -> dict:
         ),
         (
             "cn-inflation",
-            "中国通胀与内需",
+            "通胀与内需",
             get_china_inflation,
             lambda d: (d.get("summary_line", ""), d.get("as_of")),
         ),

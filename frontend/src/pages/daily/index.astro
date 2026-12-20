@@ -86,8 +86,8 @@ const TOPIC_LABELS = {
   rates: '利率', credit: '信用', inflation: '通胀', labor: '就业',
   treasury: '美债', vol: '波动率', liquidity: '流动性', assets: '大类资产', fed: '美联储',
   geo: '地缘',
-  'cn-equities': '中国权益', 'cn-rates': '中债与利差', 'cn-liquidity': '央行与流动性',
-  'cn-credit': '社融与信用', 'cn-inflation': '中国通胀与内需', 'cn-growth': '景气与外贸',
+  'cn-equities': '权益市场', 'cn-rates': '中债与利差', 'cn-liquidity': '央行与流动性',
+  'cn-credit': '社融与信用', 'cn-inflation': '通胀与内需', 'cn-growth': '景气与外贸',
 };
 // 16 个一级专题静态元数据（按全球与跨市场 / 美国宏观 / 中国宏观三段分区）
 const TOPIC_META = [
@@ -101,11 +101,11 @@ const TOPIC_META = [
   { key: 'labor', section: 'us', label: '就业', icon: '👷', desc: '失业率、非农、初请与 JOLTS 职位空缺' },
   { key: 'treasury', section: 'us', label: '美债', icon: '🏛️', desc: '拍卖结果、Bill 占比、QRA 与海外 TIC 持仓' },
   { key: 'fed', section: 'us', label: '美联储', icon: '🦅', desc: 'FOMC 声明纪要、官员演讲与鹰鸽立场追踪' },
-  { key: 'cn-equities', section: 'china', label: '中国权益', icon: '🀄', desc: 'A股 8 大宽基、港股与中概龙头及双地折溢价' },
+  { key: 'cn-equities', section: 'china', label: '权益市场', icon: '🀄', desc: 'A股 8 大宽基、港股与中概龙头及双地折溢价' },
   { key: 'cn-rates', section: 'china', label: '中债与利差', icon: '📐', desc: '中债全曲线、中美 2Y/10Y/30Y 利差与 AAA 信用利差' },
   { key: 'cn-liquidity', section: 'china', label: '央行与流动性', icon: '🌊', desc: '7天/隔夜逆回购、LPR、FDR007 与非银分层' },
   { key: 'cn-credit', section: 'china', label: '社融与信用', icon: '🧾', desc: '社融存量同比、政府债占比、中长期贷款与 M1−M2' },
-  { key: 'cn-inflation', section: 'china', label: '中国通胀与内需', icon: '🏠', desc: 'CPI/PPI 剪刀差、社零、居民收支与房地产' },
+  { key: 'cn-inflation', section: 'china', label: '通胀与内需', icon: '🏠', desc: 'CPI/PPI 剪刀差、社零、居民收支与房地产' },
   { key: 'cn-growth', section: 'china', label: '景气与外贸', icon: '🚢', desc: 'PMI 分项热力、工业增加值与货物进出口' },
 ];
 const TOPIC_SECTIONS = [
@@ -276,6 +276,10 @@ function hotTopicReasons(d, cons, byKey) {
     '美元-信用负相关': '美元压信用',
     '债波压制股市': '债波压制',
     '债波与股市同向': '股债波共振',
+    '中债-汇率强负相关': '债汇负相关',
+    '中债-汇率正相关': '债汇同向',
+    '恒生科技-纳指高度共振': '科网共振',
+    '恒生科技-纳指脱钩': '科网脱钩',
   };
   for (const a of d.alerts || []) {
     const raw = String(a.title || '').split(' — ')[0];
@@ -422,13 +426,13 @@ async function load() {
     });
   } catch (e) { R.fail(['db-sc-market', 'db-sc-macro', 'db-sc-cn-market', 'db-sc-cn-macro'], e); }
 
-  // ── 市场背景卡：联邦基金目标区间 + FOMC 下次 + 市场隐含 + 衰退概率 ──
-  // 4 行全部为宏观政策/周期锚点（「地缘 24h 榜首 $1.17M」纯成交额无信息量且下层已有地缘专题卡，移除）
+  // ── 市场背景卡：按美国 / 中国分区展示政策锚与市场背景 ──
   try {
     const box = document.getElementById('db-bg-body');
-    const items = [];
+    const usItems = [];
+    const cnItems = [];
     if (d.fomc?.target_lower != null && d.fomc?.target_upper != null) {
-      items.push({
+      usItems.push({
         label: '目标利率', note: 'FFR 区间',
         value: `<a class="db-bg-link" href="/rates/fed-funds.html" title="点击进入联邦基金利率专题">${d.fomc.target_lower.toFixed(2)}–${d.fomc.target_upper.toFixed(2)}% ↗</a>`,
       });
@@ -437,7 +441,7 @@ async function load() {
     if (nx) {
       const days = Math.ceil((new Date(nx.year, nx.month - 1, nx.end_day) - new Date()) / 86400000);
       const next = `${nx.year}-${String(nx.month).padStart(2, '0')}-${String(nx.end_day).padStart(2, '0')}`;
-      items.push({
+      usItems.push({
         label: 'FOMC 下次', note: days > 0 ? `${days} 天后` : '进行中',
         value: `<a class="db-bg-link" href="/rates/pricing.html" title="点击进入利率定价与会期隐含概率专题">${next} ↗</a>`,
       });
@@ -446,7 +450,7 @@ async function load() {
       const m = rex.meetings[0];
       const p = Math.max(m.prob_cut, m.prob_hold, m.prob_hike);
       const k = p === m.prob_cut ? '降息' : p === m.prob_hike ? '加息' : '按兵不动';
-      items.push({
+      usItems.push({
         label: '市场隐含', note: 'ZQ 期货',
         value: `<a class="db-bg-link" href="/rates/pricing.html" title="点击进入利率定价专题查看 ZQ 与 Polymarket 双源对比">${k} ${(p * 100).toFixed(0)}% ↗</a>`,
       });
@@ -455,31 +459,55 @@ async function load() {
     if (pm?.prob != null) {
       const pct = (pm.prob * 100).toFixed(1).replace(/\.0$/, '');
       const y = (pm.end_date || '').slice(0, 4);
-      items.push({
+      usItems.push({
         label: `衰退 ${y}`, note: 'Polymarket',
         value: `<a class="db-bg-link" href="/geo/" title="${R.esc(pm.title)}（Polymarket ${R.esc(d.polymarket.as_of || '')}）· 点击进入地缘与政治风险专题">${pct}% ↗</a>`,
       });
     }
     if (cnLiq?.cards?.lpr_1y != null) {
-      items.push({
-        label: '中国 LPR', note: '1Y / 5Y',
+      cnItems.push({
+        label: 'LPR', note: '1Y / 5Y',
         value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.lpr_1y.toFixed(2)}% / ${cnLiq.cards.lpr_5y?.toFixed(2) ?? '—'}% ↗</a>`,
       });
     }
     if (cnLiq?.cards?.policy_rate != null) {
-      items.push({
-        label: cnLiq.cards.policy_label || '中国逆回购', note: '央行政策锚',
+      cnItems.push({
+        label: cnLiq.cards.policy_label || '逆回购利率', note: '央行政策锚',
         value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.policy_rate.toFixed(2)}% ↗</a>`,
       });
     }
+    if (cnLiq?.cards?.fdr007 != null) {
+      cnItems.push({
+        label: 'FDR007', note: '银行间资金',
+        value: `<a class="db-bg-link" href="/china/liquidity/" title="点击进入央行与流动性专题">${cnLiq.cards.fdr007.toFixed(2)}% ↗</a>`,
+      });
+    }
     if (cnRates?.cards?.cgb_10y != null) {
-      items.push({
+      cnItems.push({
         label: '中债 10Y', note: '中美10Y利差',
         value: `<a class="db-bg-link" href="/china/rates/" title="点击进入中债与利差专题">${cnRates.cards.cgb_10y.toFixed(2)}% (${cnRates.cards.us_cn_10y_bp != null ? cnRates.cards.us_cn_10y_bp.toFixed(0) + 'bp' : '—'}) ↗</a>`,
       });
     }
-    if (items.length) box.replaceChildren(R.kvRows(items));
-    else box.innerHTML = '<span class="db-hero-na">暂无背景数据</span>';
+    const cols = [
+      ['美国政策与市场', usItems],
+      ['中国政策与市场', cnItems],
+    ].filter(([, arr]) => arr.length);
+    if (cols.length) {
+      const split = document.createElement('div');
+      split.className = 'db-bg-split';
+      for (const [title, arr] of cols) {
+        const col = document.createElement('div');
+        col.className = 'db-bg-col';
+        const h = document.createElement('div');
+        h.className = 'db-bg-col-title';
+        h.textContent = title;
+        col.append(h, R.kvRows(arr));
+        split.appendChild(col);
+      }
+      box.replaceChildren(split);
+    } else {
+      box.innerHTML = '<span class="db-hero-na">暂无背景数据</span>';
+    }
   } catch (e) { R.fail(['db-bg-body'], e); }
 
   // ── 左卡：三种可能解释（收进头条区，命中情景置顶展开，未触发紧凑折叠）──

@@ -12,8 +12,18 @@ import pandas as pd
 
 from ..config import ROOT
 from ._io import upsert_timeseries
+from .nbs_fetcher import (
+    IndicatorSpec,
+    SeriesSpec,
+    _current_month,
+    fetch_es_series,
+)
+from .nbs_fetcher import (
+    _new_session as _new_nbs_api_session,
+)
 from .nbs_monthly_fetcher import (
     CACHE_PATH,
+    DEFAULT_MONTHLY_START,
     INDEX_URL,
     _new_session,
     _table_rows,
@@ -43,13 +53,116 @@ INDUSTRIAL_COLUMNS = [
 ]
 
 TRADE_COLUMNS = [
-    "exports_b_cny",
+    "exports_b_usd",
     "exports_yoy_pct",
-    "imports_b_cny",
+    "imports_b_usd",
     "imports_yoy_pct",
-    "trade_balance_b_cny",
+    "trade_balance_b_usd",
     "total_trade_yoy_pct",
 ]
+
+# 新版数据发布库（data.stats.gov.cn）月度序列规格：2016-01 起全历史
+_PMI_MFG_SPEC = SeriesSpec(
+    cid="93ffbb1aa85740d3aa2618371508b606",
+    indicators=(
+        IndicatorSpec("a09aa989bdcf4cffa2021795722eb916", "mfg_pmi", "制造业采购经理指数 (%)", "%"),
+        IndicatorSpec("6729aa00f9ed46d8b30c5d2312214b89", "mfg_production", "生产指数 (%)", "%"),
+        IndicatorSpec("4151df33b53f4d02ae9f51fe402f1a50", "mfg_new_orders", "新订单指数 (%)", "%"),
+        IndicatorSpec(
+            "fb245388740743d0974af1b00cfd27bb", "mfg_new_export_orders", "新出口订单指数 (%)", "%"
+        ),
+        IndicatorSpec(
+            "48ec2904ba8848cf9488fa99d3731525", "mfg_finished_inventory", "产成品库存指数 (%)", "%"
+        ),
+        IndicatorSpec(
+            "f8d4068c475844bb9485f9363935119e",
+            "mfg_raw_material_price",
+            "主要原材料购进价格指数 (%)",
+            "%",
+        ),
+        IndicatorSpec(
+            "105a73cd48cc47d4a914ebccdedf24ec", "mfg_ex_factory_price", "出厂价格指数 (%)", "%"
+        ),
+    ),
+)
+
+_PMI_NON_MFG_SPEC = SeriesSpec(
+    cid="7a64a6e25aec4a8e9dde044ecd9e2cce",
+    indicators=(
+        IndicatorSpec(
+            "88a150208f6e4a1db8babe41ae700f66", "non_mfg_pmi", "非制造业商务活动指数 (%)", "%"
+        ),
+    ),
+)
+
+_PMI_COMPOSITE_SPEC = SeriesSpec(
+    cid="455378e1c3264a32875768a35ba5de76",
+    indicators=(
+        IndicatorSpec(
+            "55cdc89fa122446aa263912bdf14a540", "composite_pmi", "综合PMI产出指数 (%)", "%"
+        ),
+    ),
+)
+
+_INDUSTRIAL_SPEC = SeriesSpec(
+    cid="3f2e14f0542348ed9fe02476eca3450b",
+    indicators=(
+        IndicatorSpec(
+            "ef1b1765960d45a29b4d7c4ca91be916",
+            "industrial_va_yoy_pct",
+            "规上工业增加值同比增长 (%)",
+            "%",
+        ),
+        IndicatorSpec(
+            "21e7072e9f384209aedb56e69a18216e",
+            "industrial_va_ytd_yoy_pct",
+            "规上工业增加值累计增长 (%)",
+            "%",
+        ),
+    ),
+)
+
+_TRADE_SPEC = SeriesSpec(
+    cid="7e11b47c828d4e4e925f1c5a98305558",
+    indicators=(
+        IndicatorSpec(
+            "9e38b39f55a7461ea195508c1bb7dbdc",
+            "exports_b_usd",
+            "出口总值当期值 (千美元)",
+            "千美元",
+        ),
+        IndicatorSpec(
+            "788f44b0f310403fbd308b77d6f83890",
+            "exports_yoy_pct",
+            "出口总值同比增长 (%)",
+            "%",
+        ),
+        IndicatorSpec(
+            "86a340fee806409ebdf4d0069bd23f29",
+            "imports_b_usd",
+            "进口总值当期值 (千美元)",
+            "千美元",
+        ),
+        IndicatorSpec(
+            "cc1ac699bc4f4cd7aa5c2b7a1e643259",
+            "imports_yoy_pct",
+            "进口总值同比增长 (%)",
+            "%",
+        ),
+        IndicatorSpec(
+            "0123bdd4e85348f28efc74685a4a40e5",
+            "trade_balance_b_usd",
+            "进出口差额当期值 (千美元)",
+            "千美元",
+        ),
+        IndicatorSpec(
+            "5143e29f77ee4d3489eaf46b901ba610",
+            "total_trade_yoy_pct",
+            "进出口总值同比增长 (%)",
+            "%",
+        ),
+    ),
+)
 
 _TITLE_KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("pmi", ("Purchasing Managers",)),
@@ -377,14 +490,96 @@ def fetch_cn_macro(
     return pmi_df, ind_df, trade_df
 
 
+def fetch_cn_macro_api(
+    start: str = DEFAULT_MONTHLY_START,
+    end: str | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """从国家统计局新版数据发布库拉取 2016 年起 PMI、规上工业增加值与海关美元口径外贸全量历史。"""
+    end = end or _current_month()
+    session = _new_nbs_api_session()
+    session.headers["Referer"] = (
+        "https://data.stats.gov.cn/dg/website/page.html#/pc/national/monthData"
+    )
+
+    pmi_mfg = fetch_es_series(session, _PMI_MFG_SPEC, start, end)
+    pmi_non = fetch_es_series(session, _PMI_NON_MFG_SPEC, start, end)
+    pmi_comp = fetch_es_series(session, _PMI_COMPOSITE_SPEC, start, end)
+    pmi_df = pmi_mfg.join(pmi_non, how="outer").join(pmi_comp, how="outer").sort_index()
+    pmi_df.index = pd.DatetimeIndex(pmi_df.index, name="date")
+    pmi_df = pmi_df.reindex(columns=PMI_COLUMNS)
+
+    ind_df = fetch_es_series(session, _INDUSTRIAL_SPEC, start, end).sort_index()
+    ind_df.index = pd.DatetimeIndex(ind_df.index, name="date")
+    ind_df = ind_df.reindex(columns=INDUSTRIAL_COLUMNS)
+
+    trade_df = fetch_es_series(session, _TRADE_SPEC, start, end).sort_index()
+    # 千美元转十亿美元（1 billion USD = 1e6 thousand USD）
+    for col in ("exports_b_usd", "imports_b_usd", "trade_balance_b_usd"):
+        if col in trade_df.columns:
+            trade_df[col] = (pd.to_numeric(trade_df[col], errors="coerce") / 1e6).round(2)
+    trade_df.index = pd.DatetimeIndex(trade_df.index, name="date")
+    trade_df = trade_df.reindex(columns=TRADE_COLUMNS)
+
+    if pmi_df.empty or ind_df.empty or trade_df.empty:
+        raise RuntimeError(
+            f"NBS 宏观官方库结果不完整: "
+            f"pmi={len(pmi_df)}, industrial={len(ind_df)}, trade={len(trade_df)}"
+        )
+    return pmi_df, ind_df, trade_df
+
+
+def _fetch_high_tech_press(max_pages: int = 8, delay: float = 0.5) -> pd.Series:
+    """从国家统计局英文工业发布稿补充近期高技术制造业当月同比。"""
+    session = _new_session()
+    last_started = 0.0
+
+    def get(url: str) -> str:
+        nonlocal last_started
+        cache_file = CACHE_PATH / Path(urlparse(url).path).name
+        if cache_file.exists():
+            return cache_file.read_text(encoding="utf-8")
+        wait = delay - (time.monotonic() - last_started)
+        if wait > 0:
+            time.sleep(wait)
+        last_started = time.monotonic()
+        resp = session.get(url, timeout=35)
+        resp.raise_for_status()
+        text = resp.content.decode("utf-8", errors="replace")
+        if is_access_challenge(text):
+            raise RuntimeError(f"NBS 页面返回 JavaScript 访问验证: {url}")
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(text, encoding="utf-8")
+        return text
+
+    first_html = get(INDEX_URL)
+    page_count = min(parse_page_count(first_html), max_pages)
+    refs = [r for r in parse_macro_index(first_html, base_url=INDEX_URL) if r[0] == "industrial"]
+    for page in range(1, page_count):
+        url = urljoin(INDEX_URL, f"index_{page}.html")
+        refs.extend(r for r in parse_macro_index(get(url), base_url=url) if r[0] == "industrial")
+    vals: dict[pd.Timestamp, float] = {}
+    for _, title, url in refs:
+        rec = parse_industrial_release(title, get(url))
+        if rec and rec.get("high_tech_mfg_yoy_pct") is not None:
+            vals[pd.Timestamp(rec["date"])] = float(rec["high_tech_mfg_yoy_pct"])
+    return pd.Series(vals, name="high_tech_mfg_yoy_pct").sort_index()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="中国 PMI、规模以上工业增加值与货物外贸月度数据")
-    parser.add_argument("--pages", type=int, default=34, help="遍历 NBS 英文发布索引页数")
+    parser.add_argument("--start", default=DEFAULT_MONTHLY_START, help="起始月份，格式 YYYYMMMM")
+    parser.add_argument("--end", default=None, help="结束月份，格式 YYYYMMMM，默认当前月")
+    parser.add_argument("--pages", type=int, default=8, help="补充高技术制造业同比的英文索引页数")
     parser.add_argument("--backfill", action="store_true", help="全量覆盖输出")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    pmi_df, ind_df, trade_df = fetch_cn_macro(max_pages=args.pages)
+    pmi_df, ind_df, trade_df = fetch_cn_macro_api(start=args.start, end=args.end)
+    ht = _fetch_high_tech_press(max_pages=args.pages)
+    if not ht.empty:
+        ind_df.loc[ht.index.intersection(ind_df.index), "high_tech_mfg_yoy_pct"] = ht.reindex(
+            ind_df.index.intersection(ht.index)
+        )
     out_dir = ROOT / "data" / "china" / "macro"
 
     for name, df, cols in (

@@ -378,11 +378,11 @@ def test_cn_engines_and_four_card_consensus_isolated(
     ).rename_axis("date").to_csv(macro_dir / "industrial.csv")
     pd.DataFrame(
         {
-            "exports_b_cny": 2890.0,
+            "exports_b_usd": 310.0,
             "exports_yoy_pct": 23.4,
-            "imports_b_cny": 2100.0,
+            "imports_b_usd": 205.0,
             "imports_yoy_pct": 34.3,
-            "trade_balance_b_cny": 790.0,
+            "trade_balance_b_usd": 105.0,
             "total_trade_yoy_pct": 27.8,
         },
         index=months,

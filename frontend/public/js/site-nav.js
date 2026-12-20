@@ -103,7 +103,7 @@ const SECTIONS = [
     groups: [
       {
         key: 'cn-equities',
-        label: '中国权益',
+        label: '权益市场',
         page: '/china/equities/',
         items: [
           { key: 'china/a-shares', label: 'A股宽基与龙头', page: '/china/a-shares.html' },
@@ -113,7 +113,7 @@ const SECTIONS = [
       { key: 'cn-rates', label: '中债与利差', page: '/china/rates/' },
       { key: 'cn-liquidity', label: '央行与流动性', page: '/china/liquidity/' },
       { key: 'cn-credit', label: '社融与信用', page: '/china/credit/' },
-      { key: 'cn-inflation', label: '中国通胀与内需', page: '/china/inflation/' },
+      { key: 'cn-inflation', label: '通胀与内需', page: '/china/inflation/' },
       { key: 'cn-growth', label: '景气与外贸', page: '/china/growth/' },
     ],
   },

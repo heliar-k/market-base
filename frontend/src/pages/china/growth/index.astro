@@ -32,11 +32,11 @@ import Section from '../../../components/Section.astro';
   </Section>
 
   <div class="re-duo">
-    <Section id="sec-trade" title="月度货物进出口与贸易顺差" sub="出口/进口同比增速（%）与单月顺差（十亿元人民币）" card>
+    <Section id="sec-trade" title="月度货物进出口与贸易顺差" sub="出口/进口同比增速（%，美元口径）与单月顺差（十亿美元）" card>
       <div id="cn-trade-chart" class="chart chart-md"></div>
       <div id="cn-trade-note"></div>
     </Section>
-    <Section id="sec-trade-hist" title="出口同比 3 月变化历史坐标" sub="近 25 期月度分布" card>
+    <Section id="sec-trade-hist" title="出口同比 3 月变化历史坐标" sub="2016 年起月度滚动分布" card>
       <div id="cn-trade-hist" class="chart chart-md"></div>
       <div id="cn-trade-hist-note"></div>
     </Section>
@@ -85,7 +85,7 @@ async function load() {
       {
         label: '单月货物出口 / 进口',
         value: `${R.fmtPct(c.exports_yoy_pct)} / ${R.fmtPct(c.imports_yoy_pct)}`,
-        sub: `当月顺差 ¥${R.num(c.trade_balance_b_cny, 1)}B`,
+        sub: `当月顺差 $${R.num(c.trade_balance_b_usd, 1)}B`,
       },
     ])
   );
@@ -102,7 +102,7 @@ async function load() {
           {
             name: '制造业 PMI',
             type: 'line',
-            showSymbol: true,
+            showSymbol: false,
             data: s.mfg_pmi || [],
             lineStyle: { width: 2 },
             itemStyle: { color: colors.blue },
@@ -127,7 +127,7 @@ async function load() {
           {
             name: '新订单−产成品库存',
             type: 'line',
-            showSymbol: true,
+            showSymbol: false,
             data: s.pmi_order_inv_gap || [],
             lineStyle: { width: 2 },
             itemStyle: { color: colors.orange },
@@ -147,8 +147,8 @@ async function load() {
         xAxis: { type: 'time' },
         yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
         series: [
-          { name: '工业增加值当月同比', type: 'line', showSymbol: true, data: s.industrial_va_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
-          { name: '高技术制造业同比', type: 'line', showSymbol: true, data: s.high_tech_mfg_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.green } },
+          { name: '工业增加值当月同比', type: 'line', showSymbol: false, data: s.industrial_va_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '高技术制造业同比', type: 'line', showSymbol: false, data: s.high_tech_mfg_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.green } },
         ],
       },
       colors
@@ -191,22 +191,23 @@ async function load() {
   R.mkChart('cn-trade-chart', (colors) =>
     reSyncLegend({
       tooltip: { trigger: 'axis' },
-      legend: { top: 0 },
+      legend: { top: 0, left: 'center' },
+      grid: { top: 56 },
       xAxis: { type: 'time' },
       yAxis: [
-        { type: 'value', name: '同比 (%)', axisLabel: { formatter: '{value}%' } },
-        { type: 'value', name: '顺差 (¥B)', splitLine: { show: false } },
+        { type: 'value', name: '同比 (%)', nameGap: 10, axisLabel: { formatter: '{value}%' } },
+        { type: 'value', name: '顺差 ($B)', nameGap: 10, splitLine: { show: false } },
       ],
       series: [
-        { name: '出口同比', type: 'line', yAxisIndex: 0, showSymbol: true, data: s.exports_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
-        { name: '进口同比', type: 'line', yAxisIndex: 0, showSymbol: true, data: s.imports_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
-        { name: '贸易顺差 (右轴)', type: 'bar', yAxisIndex: 1, data: s.trade_balance_b_cny || [], itemStyle: { color: colors.green, opacity: 0.4 } },
+        { name: '出口同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.exports_yoy_pct || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+        { name: '进口同比', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.imports_yoy_pct || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
+        { name: '贸易顺差 (右)', type: 'bar', yAxisIndex: 1, data: s.trade_balance_b_usd || [], itemStyle: { color: colors.green, opacity: 0.4 } },
       ],
     })
   );
   document
     .getElementById('cn-trade-note')
-    .replaceChildren(R.secNote('月度货物进出口同比与顺差提取自国家统计局国民经济运行公告中引用的海关总署人民币口径数据。', { fold: true }));
+    .replaceChildren(R.secNote('月度货物进出口同比与顺差来自国家统计局数据发布库引用的海关总署美元口径历史（2016 年起）。', { fold: true }));
 
   let hc = null;
   R.mkChart('cn-trade-hist', (colors) => {
@@ -235,7 +236,7 @@ async function load() {
       facts: [
         ['制造业 / 非制造业 PMI', `${R.num(c.mfg_pmi, 1)} / ${R.num(c.non_mfg_pmi, 1)}`, `新订单−库存 ${R.num(c.pmi_order_inv_gap, 1)}`],
         ['工业增加值', R.fmtPct(c.industrial_va_yoy_pct), `高技术制造 ${R.fmtPct(c.high_tech_mfg_yoy_pct)}`],
-        ['货物外贸', `出口 ${R.fmtPct(c.exports_yoy_pct)} · 进口 ${R.fmtPct(c.imports_yoy_pct)}`, `顺差 ¥${R.num(c.trade_balance_b_cny, 1)}B`],
+        ['货物外贸', `出口 ${R.fmtPct(c.exports_yoy_pct)} · 进口 ${R.fmtPct(c.imports_yoy_pct)}`, `顺差 $${R.num(c.trade_balance_b_usd, 1)}B`],
       ],
     }));
   }

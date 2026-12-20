@@ -2,7 +2,7 @@
 import TopicLayout from '../../../layouts/TopicLayout.astro';
 import Section from '../../../components/Section.astro';
 ---
-<TopicLayout title="中国权益">
+<TopicLayout title="权益市场">
   <div class="page-toc" id="page-toc"></div>
 
   <Section id="sec-judge" title="结构研判" sub="在岸 A 股、离岸港股与中概股强弱对比">
@@ -11,6 +11,15 @@ import Section from '../../../components/Section.astro';
 
   <Section id="sec-kpi" title="核心读数" sub="宽基基准、两市交投热度与均线广度">
     <div id="cn-eq-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-norm" title="中国主要宽基归一化走势" sub="Base = 100 · 近 1 年相对强弱" card>
+    <div id="cn-eq-norm-chart" class="chart chart-md"></div>
+    <div id="cn-eq-norm-note"></div>
+  </Section>
+
+  <Section id="sec-broad" title="宽基指数横截面" sub="A 股 8 大宽基与港股双指数涨跌、回撤与估值" card>
+    <div id="cn-eq-broad-tbl"><div class="re-loading">加载中…</div></div>
   </Section>
 
   <Section id="sec-sub-pages" title="专题子页" sub="按市场拆分的宽基指数、核心龙头与双地折溢价">
@@ -26,24 +35,15 @@ import Section from '../../../components/Section.astro';
     </div>
   </Section>
 
-  <Section id="sec-norm" title="中国主要宽基归一化走势" sub="Base = 100 · 近 1 年相对强弱" card>
-    <div id="cn-eq-norm-chart" class="chart chart-md"></div>
-    <div id="cn-eq-norm-note"></div>
-  </Section>
-
-  <Section id="sec-broad" title="宽基指数横截面" sub="A 股 8 大宽基与港股双指数涨跌、回撤与估值" card>
-    <div id="cn-eq-broad-tbl"><div class="re-loading">加载中…</div></div>
-  </Section>
-
   <div class="re-foot-page" slot="foot" id="re-foot"></div>
 
 <script is:inline>
 document.getElementById('page-toc').innerHTML = [
   ['结构研判', 'sec-judge'],
   ['核心读数', 'sec-kpi'],
-  ['专题子页', 'sec-sub-pages'],
   ['相对走势', 'sec-norm'],
   ['宽基横截面', 'sec-broad'],
+  ['专题子页', 'sec-sub-pages'],
 ].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
 
 async function load() {

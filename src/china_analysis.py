@@ -23,7 +23,7 @@ def household_block(root: Path = ROOT) -> dict[str, object]:
     )
     latest = frame.iloc[-1]
     streak = true_streak(growth["gap"] > 2)
-    history = frame.tail(16).copy()
+    history = frame.tail(44).copy()
     history["gap"] = (
         history["nbs_income_real_yoy_ytd_pct"] - history["nbs_consumption_real_yoy_ytd_pct"]
     )
@@ -176,7 +176,7 @@ def generate_china_overview(root: Path = ROOT) -> dict[str, object]:
     }
 
 
-def _series_pairs(s: pd.Series, limit: int = 36, digits: int = 2) -> list[list[object]]:
+def _series_pairs(s: pd.Series, limit: int = 140, digits: int = 2) -> list[list[object]]:
     return series_pairs(s, limit=limit, digits=digits)
 
 
@@ -332,7 +332,7 @@ def generate_cn_growth(root: Path = ROOT) -> dict[str, object]:
         trade_cols = (
             "exports_yoy_pct",
             "imports_yoy_pct",
-            "trade_balance_b_cny",
+            "trade_balance_b_usd",
             "total_trade_yoy_pct",
         )
         for col in trade_cols:
@@ -373,12 +373,14 @@ def generate_cn_growth(root: Path = ROOT) -> dict[str, object]:
     if cards.get("exports_yoy_pct") is not None:
         exp_yoy = cards["exports_yoy_pct"]
         imp_yoy = cards.get("imports_yoy_pct")
+        bal_usd = cards.get("trade_balance_b_usd")
+        bal_txt = f"，单月贸易顺差 {bal_usd:.1f} 十亿美元。" if bal_usd is not None else "。"
         signals.append(
             {
                 "title": "货物进出口外需表现",
                 "text": (
-                    f"单月货物出口同比 {exp_yoy:+.1f}%、进口同比 {imp_yoy:+.1f}%，"
-                    f"单月贸易顺差 {cards.get('trade_balance_b_cny'):.1f} 十亿元人民币。"
+                    f"单月货物出口同比 {exp_yoy:+.1f}%、"
+                    f"进口同比 {imp_yoy:+.1f}%（美元口径）{bal_txt}"
                 ),
             }
         )
@@ -430,9 +432,9 @@ def generate_cn_growth(root: Path = ROOT) -> dict[str, object]:
                 if "imports_yoy_pct" in trade.columns
                 else []
             ),
-            "trade_balance_b_cny": (
-                _series_pairs(trade["trade_balance_b_cny"])
-                if "trade_balance_b_cny" in trade.columns
+            "trade_balance_b_usd": (
+                _series_pairs(trade["trade_balance_b_usd"])
+                if "trade_balance_b_usd" in trade.columns
                 else []
             ),
         },

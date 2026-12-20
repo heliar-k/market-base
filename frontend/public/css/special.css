@@ -1268,6 +1268,13 @@ body.dark .pm-topic-card { box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
 .db-hero-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-bottom: 12px; }
 .db-cons-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-bottom: 12px; }
 .db-bg-card { margin-bottom: 12px; }
+.db-bg-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px 20px; }
+.db-bg-col { min-width: 0; }
+.db-bg-col-title {
+  font-size: 11.5px; font-weight: 700; color: var(--text-secondary);
+  margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border-light);
+}
+.db-bg-col .re-kv-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .db-topic-group { margin-bottom: 16px; }
 .db-topic-group:last-child { margin-bottom: 0; }
 .db-topic-group-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); margin: 0 0 8px; }
@@ -1415,14 +1422,14 @@ details.db-scen-item[open] > summary.db-scen-head::after { content: '收起 ▴'
 .db-line-card.hot .db-line-card-t { color: var(--warning); }
 .db-line-card:hover { background: var(--surface-hover); border-color: var(--accent-ink); }
 .db-line-card:hover .db-line-card-x { text-decoration: underline; }
-/* 卡头整行：图标 + 专题名 + 触发签。触发签换到第二行右对齐也不截断 */
-.db-line-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+/* 卡头整行：图标 + 专题名 + 触发签，严格单行不换行，超长标签省略号截断（完整原因走 title 提示） */
+.db-line-card-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-width: 0; }
 .db-line-card-ic { font-size: 14px; line-height: 1; flex-shrink: 0; }
 .db-line-card-t { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; flex-shrink: 0; }
 .db-topic-tag {
   margin-left: auto; font-size: 11px; line-height: 18px; font-weight: 600; padding: 0 6px; border-radius: 4px;
   color: var(--warning); background: color-mix(in srgb, var(--color-warn) 16%, transparent);
-  white-space: nowrap;
+  white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .db-topic-date { margin-left: auto; font-size: 11px; color: var(--text-dim); font-family: var(--font-mono); }
 .db-line-card-x { font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); }
