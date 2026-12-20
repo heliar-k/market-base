@@ -92,6 +92,12 @@ export const TOOL_CATALOG = [
   { path: 'liquidity/transmission-chain', group: 'liquidity', label: '流动性压力指数 LPI' },
   { path: 'liquidity/global-dollar', group: 'liquidity', label: '全球美元与央行互换' },
   { path: 'volatility/dashboard', group: 'volatility', label: '波动率全景仪表盘' },
+  { path: 'china/equities', group: 'china', label: '中国A股宽基、港股与中概龙头' },
+  { path: 'china/rates', group: 'china', label: '中债全曲线、中美利差与AAA信用利差' },
+  { path: 'china/liquidity', group: 'china', label: '中国央行逆回购、LPR与银行间资金面' },
+  { path: 'china/credit', group: 'china', label: '中国社融存量增量、中长期贷款与M1/M2' },
+  { path: 'china/inflation', group: 'china', label: '中国CPI/PPI、社零、居民收支与地产' },
+  { path: 'china/growth', group: 'china', label: '中国PMI分项、工业增加值与货物外贸' },
 ];
 
 // 白名单是执行器唯一的放行依据：端点外一律拒绝且不发请求。

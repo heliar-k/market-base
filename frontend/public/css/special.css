@@ -1266,6 +1266,11 @@ body.dark .pm-topic-card { box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
 .db-sum-body { font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
 /* 头条区三卡（B 方案定稿）：卡片只提供结构不提供墨水；三卡对称对 + 平板背景卡铺满 */
 .db-hero-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.db-cons-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.db-bg-card { margin-bottom: 12px; }
+.db-topic-group { margin-bottom: 16px; }
+.db-topic-group:last-child { margin-bottom: 0; }
+.db-topic-group-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); margin: 0 0 8px; }
 .db-sc-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
@@ -1316,9 +1321,13 @@ body.dark .pm-topic-card { box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
  * 网格里两卡等高，备注高度相同时分隔线就落在同一条水平线上。
  * gap 10px 是正文与备注的最小间距（auto 在卡已被内容塔满时算出 0）。 */
 .db-sc-card > #db-sc-market,
-.db-sc-card > #db-sc-macro { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.db-sc-card > #db-sc-macro,
+.db-sc-card > #db-sc-cn-market,
+.db-sc-card > #db-sc-cn-macro { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .db-sc-card > #db-sc-market > details.re-sec-note,
-.db-sc-card > #db-sc-macro > details.re-sec-note { margin-top: auto; }
+.db-sc-card > #db-sc-macro > details.re-sec-note,
+.db-sc-card > #db-sc-cn-market > details.re-sec-note,
+.db-sc-card > #db-sc-cn-macro > details.re-sec-note { margin-top: auto; }
 /* 情景核验 + 结构报警双栏（方案 C：三情景收进头条左栏，报警居右，宽桌面并排） */
 .db-hero-subgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-bottom: 2px; }
 .db-scen-card { border-left: 3px solid var(--color-brand); }

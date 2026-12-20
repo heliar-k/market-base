@@ -806,7 +806,10 @@ def test_ai_prompt_text_single_sourced() -> None:
     prompt = (STATIC / "js" / "ai-prompt.js").read_text(encoding="utf-8")
     assert "from './ai-prompt.js'" in chat, "ai-chat.js 未从 ./ai-prompt.js 导入提示词"
     assert "export const AI_SYSTEM_PROMPT" in prompt, "ai-prompt.js 缺 AI_SYSTEM_PROMPT"
-    for line in ("你是观澜台（US Macro 研究平台）的伴读分析助手。", "页面没给出的数字不要编造"):
+    for line in (
+        "你是观澜台（中美宏观与跨市场研究工作台）的伴读分析助手。",
+        "页面没给出的数字不要编造",
+    ):
         assert line in prompt, f"提示词正文不在 ai-prompt.js：{line[:12]}"
         assert line not in chat, f"ai-chat.js 里又写了一份提示词正文（应只 import）：{line[:12]}"
 

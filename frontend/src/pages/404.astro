@@ -1,28 +1,32 @@
 ---
 // 404 — Cloudflare Pages 对 404.html 的原生兜底（Astro 把 src/pages/404.astro 特殊输出为 dist/404.html）。
-// 复用 TopicLayout（主题/顶栏/时效槽位与专题页同一套），正文只给「去哪」：站点分组入口由 SITE_NAV 单源生成，
-// 不手抄链接清单（新增专题自动出现在这里）。
+// 复用 TopicLayout（主题/顶栏/时效槽位与专题页同一套），按 SITE_NAV.sections 三段平行分组呈现入口。
 import TopicLayout from '../layouts/TopicLayout.astro';
 import { SITE_NAV } from '../../public/js/site-nav.js';
 ---
-<TopicLayout title="页面不存在" desc="观澜台 — 页面不存在，从这里回到各专题分组。" chart={false}>
+<TopicLayout title="页面不存在" desc="观澜台 — 中美宏观与跨市场研究工作台，从这里回到各专题分组。" chart={false}>
   <div class="nf-card">
     <div class="nf-code">404</div>
-    <p class="nf-msg">这个地址下没有页面。可能是链接写错，或该专题尚未迁移。</p>
+    <p class="nf-msg">这个地址下没有页面。可能是链接写错，或该专题路径已调整。</p>
     <div class="nf-actions">
-      <a class="range-btn active" href="/">回到仪表盘</a>
-      <a class="range-btn" href={SITE_NAV.home.page}>{SITE_NAV.home.label}</a>
+      <a class="range-btn active" href={SITE_NAV.home.page}>回到今日研判</a>
+      <a class="range-btn" href="/app/index.html#tech">进入技术分析</a>
     </div>
   </div>
 
-  <div class="link-grid">
-    {SITE_NAV.groups.map((g) => (
-      <a class="link-card" href={g.page}>
-        <span class="t">{g.label}</span>
-        <span class="d">{g.items ? `${g.items.length + 1} 个页面` : '专题入口'}</span>
-      </a>
-    ))}
-  </div>
+  {SITE_NAV.sections.map((sec) => (
+    <div class="nf-sec">
+      <h2 class="nf-sec-title">{sec.caption}</h2>
+      <div class="link-grid">
+        {sec.groups.map((g) => (
+          <a class="link-card" href={g.page}>
+            <span class="t">{g.label}</span>
+            <span class="d">{g.items ? `${g.items.length + 1} 个页面` : '专题入口'}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  ))}
 
   <style>
     .nf-card {
@@ -34,5 +38,7 @@ import { SITE_NAV } from '../../public/js/site-nav.js';
     .nf-msg { font-size: 14px; color: var(--text-secondary); }
     .nf-actions { display: flex; gap: 8px; }
     .nf-actions a { text-decoration: none; }
+    .nf-sec { margin-top: 20px; }
+    .nf-sec-title { font-size: 13px; font-weight: 700; color: var(--text-secondary); margin: 0 0 10px; }
   </style>
 </TopicLayout>

@@ -106,7 +106,7 @@ export function initGlobalNav() {
     <div class="macro-nav-brand">
       <div>
         <a class="macro-nav-brand-name" href="/" style="display:block;color:var(--text);text-decoration:none">观澜台</a>
-        <div class="macro-nav-brand-sub">美国宏观研究平台</div>
+        <div class="macro-nav-brand-sub">中美宏观研究工作台</div>
       </div>
     </div>
     <div class="macro-nav-caption">核心入口</div>
@@ -115,10 +115,14 @@ export function initGlobalNav() {
         ? `<a class="macro-nav-item core" data-view="${c.view}" href="#${c.view}">${esc(c.label)}</a>`
         : `<a class="macro-nav-item core" href="${c.page}">${esc(c.label)}</a>`
     ).join('')}
+    ${(SITE.sections || [{ caption: '全部专题', groups: NAV }])
+      .map(
+        (sec) => `
     <div class="macro-nav-sep"></div>
-    <div class="macro-nav-caption">全部专题</div>
-    ${NAV.map(
-      (g) => `
+    <div class="macro-nav-caption">${esc(sec.caption)}</div>
+    ${sec.groups
+      .map(
+        (g) => `
       <div class="macro-nav-group" data-key="${g.key}">
         <div class="macro-nav-group-head">
           <a class="macro-nav-item" href="${g.page}">${esc(g.label)}</a>
@@ -135,7 +139,10 @@ export function initGlobalNav() {
             : ''
         }
       </div>`
-    ).join('')}
+      )
+      .join('')}`
+      )
+      .join('')}
     <div class="macro-nav-foot">
       <div class="macro-nav-foot-row"><span>美东时间</span><span id="macro-nav-clock"></span></div>
       <!-- 构建版本（与专题页侧栏同一份 api/build，见 src/export_pages.py）。

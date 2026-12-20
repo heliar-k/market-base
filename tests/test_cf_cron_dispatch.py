@@ -118,4 +118,40 @@ def test_github_cron_covers_monday_to_friday() -> None:
 def test_cf_weekday_numbering_differs_from_standard() -> None:
     """同一字符串 1-5 在 CF 上是周日到周四：两边必须写不同字符串的原因"""
     assert _weekdays("1-5", CF_DOW) == {"sun", "mon", "tue", "wed", "thu"}
+
+
+def test_worker_dispatches_asia_close_on_weekday_utc10(tmp_path: Path) -> None:
+    """工作日 UTC 10:12 复用每小时触发器追加派发 asia-close.yml，其余时段只发 crypto-hourly。"""
+    module = tmp_path / "worker.mjs"
+    module.write_bytes(WORKER.read_bytes())
+    driver = tmp_path / "asia.mjs"
+    driver.write_text(
+        f"""
+import worker from {module.as_uri()!r};
+const runs = [];
+console.log = () => {{}};
+globalThis.fetch = async (url) => {{
+  runs[runs.length - 1].push(url.split('/workflows/')[1].split('/')[0]);
+  return {{ ok: true, status: 204, text: async () => "" }};
+}};
+const cases = [
+  Date.UTC(2026, 11, 21, 10, 12, 0),
+  Date.UTC(2026, 11, 21, 11, 12, 0),
+  Date.UTC(2026, 11, 20, 10, 12, 0),
+];
+const env = {{ REPO: "o/r", REF: "main", GH_DISPATCH_TOKEN: "t" }};
+for (const ts of cases) {{
+  runs.push([]);
+  await worker.scheduled({{ cron: "12 * * * *", scheduledTime: ts }}, env, {{}});
+}}
+process.stdout.write(JSON.stringify(runs));
+""",
+        encoding="utf-8",
+    )
+    out = subprocess.run(["node", str(driver)], capture_output=True, text=True, check=True)
+    runs = json.loads(out.stdout)
+    assert runs[0] == ["crypto-hourly.yml", "asia-close.yml"]
+    assert runs[1] == ["crypto-hourly.yml"]
+    assert runs[2] == ["crypto-hourly.yml"]
+    assert (ROOT / ".github/workflows/asia-close.yml").exists()
     assert _weekdays("1-5", GH_DOW) == WEEKDAYS

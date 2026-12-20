@@ -1,6 +1,6 @@
 # market-base — 项目指南
 
-> 站名「观澜台」（US Macro 研究平台）：网页品牌与页面 title 已统一为观澜台，仓库名仍为 market-base。
+> 站名「观澜台」（中美宏观与跨市场研究工作台）：网页品牌与页面 title 已统一为观澜台，仓库名仍为 market-base。
 
 金融数据管道 + 技术分析工具箱。每日自动拉取美股/指数/宏观/期权/期货数据，支持 K 线技术指标计算、GEX 分析、TUI 双模式应用（技术分析 + 宏观）。
 
@@ -241,6 +241,7 @@ market-base/
 > | workflow | 频率 | 拉什么 | 定位 |
 > |---|---|---|---|
 > | `daily-full` | 北京 05:00，周末也跑 | **其余全部 38 个 fetcher** + TSM 6-K + 分钟线（yfinance 1d/5m/15m/1h/4h）+ 派生指标（cross_asset / options_structure / bill_share / consensus / **wheel 看板** / LPI 快照）+ 时效断言 | **兜底主跑**：含三个加速班次的所有源，加速班次挂了/漏了，次日 05:00 必补齐 |
+> | `asia-close` | 工作日北京 18:12（UTC 10:12） | 中国侧 9 源（`fetch_cn_equity` / `fetch_cgb` / `fetch_cn_money` / `fetch_pbc_credit` / `fetch_cn_macro` / `fetch_nbs_monthly` / `fetch_nbs_household` / `fetch_cfets` / `fetch_fx`）+ 跨资产相关性 + 中国两卡共识定稿 + 中国时效断言 | 亚太收盘班次，复用 CF Worker 每小时触发器在工作日 UTC 10:12 追加派发，单次收齐 A/港股、17:00 社融与 17:30 中债全曲线 |
 > | `evening-late` | 北京 23:15 | 仅 3 个「下午才发布昨日观测」的源：`fetch_fred` / `fetch_cboe` / `fetch_fsi`（~3min） | 让宏观/信用/通胀/波动率页当晚就看到 T-1，不等次日主跑 |
 > | `intraday-refresh` | 工作日 UTC 13-21 每 15 分钟 | 盘中价量 5 源：`fetch_yfinance` / `fetch_cboe` / `fetch_barchart_vol` / `fetch_rate_expectations` / `fetch_polymarket`；FRED 仅 UTC 13-14 班次；UTC 14:52 后回补上一收盘快照 OI 并重建 Wheel | 盘中新鲜度；尾班（21:52 UTC）确认指数收盘价入库；不拉分钟线与其他派生指标 |
 > | `cboe-retry` | UTC 周二到周六 02:30（北京 10:30） | 仅 `fetch_cboe`（补齐 VIX / SKEW / VXTH 三份慢文件） | 北京白天看到完整收盘数据；daily-full 缺列时仍按需 dispatch 同一 workflow |
@@ -332,7 +333,11 @@ uv run python -m src.consensus       # 多源共识层两级状态卡（ADR-0004
 ./bin/fetch_bgcr                     # BGCR 利率（NY Fed，FRED 无；合并进 rates.csv）
 ./bin/fetch_acm                      # NY Fed ACM 10Y 期限溢价（ACMTP10，合并进 rates.csv）
 ./bin/fetch_refunding                # Treasury 季度再融资声明 + QRA 融资估算（增量）
-./bin/fetch_cgb                      # 中国国债收益率 10Y/30Y（chinamoney 实时曲线）
+./bin/fetch_cgb                      # 中债全曲线（3M–30Y）与 AAA 商业银行债/中短票曲线（中债登 + 中国货币网）
+./bin/fetch_cn_money                 # 中国银行间回购定盘（FDR/FR）、SHIBOR、LPR 与人民银行 OMO
+./bin/fetch_pbc_credit               # 人民银行社融存量/增量、M1/M2 与住户/企业中长期贷款
+./bin/fetch_cn_macro                 # 国家统计局 PMI 分项、规模以上工业增加值与月度货物进出口
+./bin/fetch_cn_equity                # 中国 A 股 8 大宽基、港股双指数与 A股/港股/中概龙头截面快照
 ./bin/fetch_euro_sovereign            # 欧元区 10Y 主权利率（德/法/意/西，CNBC 日频）
 ./bin/fetch_news TSM -n 10          # 个股新闻（直连 Yahoo NCP 接口，绕过 yfinance t.news bug）
 ./bin/fetch_yfinance                # yfinance 资产价格

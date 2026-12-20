@@ -405,6 +405,38 @@ def corr_alerts() -> list[dict]:
                 "topics": ["vol", "rates"],
             }
         )
+    if _hysteresis("CGB10Y_USDCNH_30d"):
+        cv = float(row["CGB10Y_USDCNH_30d"])
+        out.append(
+            {
+                "title": "中债-汇率强负相关 — 利差约束强化"
+                if cv < 0
+                else "中债-汇率正相关 — 政策宽松预期共振",
+                "text": f"中债 10Y 与 USDCNH 30 日相关性 = {cv:+.2f}，"
+                + (
+                    "在岸长端收益率下行伴随人民币承压。"
+                    if cv < 0
+                    else "在岸收益率与离岸汇率同向波动。"
+                ),
+                "topics": ["cn-rates", "assets"] if cv < 0 else [],
+            }
+        )
+    if _hysteresis("HSTECH_NDX_30d"):
+        hv = float(row["HSTECH_NDX_30d"])
+        out.append(
+            {
+                "title": "中美科技高相关 — 全球科技风险偏好共振"
+                if hv > 0
+                else "中美科技负相关 — 离岸与美股科技分化",
+                "text": f"恒生科技与纳指 100 30 日相关性 = {hv:+.2f}，"
+                + (
+                    "中美科技资产受全球风险偏好同步驱动。"
+                    if hv > 0
+                    else "离岸中国科技与美股科技走势显著脱钩。"
+                ),
+                "topics": ["cn-equities", "assets"],
+            }
+        )
     return out
 
 

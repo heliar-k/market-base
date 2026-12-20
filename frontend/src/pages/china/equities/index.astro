@@ -1,0 +1,170 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="中国权益">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="在岸 A 股、离岸港股与中概股强弱对比">
+    <div id="cn-eq-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="宽基基准、两市交投热度与均线广度">
+    <div id="cn-eq-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-sub-pages" title="专题子页" sub="按市场拆分的宽基指数、核心龙头与双地折溢价">
+    <div class="link-grid">
+      <a class="link-card" href="/china/a-shares.html">
+        <span class="t">A股宽基与龙头</span>
+        <span class="d">8 大宽基归一化走势、两市成交额分布与核心龙头估值</span>
+      </a>
+      <a class="link-card" href="/china/hk-adr.html">
+        <span class="t">港股与中概股</span>
+        <span class="d">恒生/恒科 vs 纳指走势、离岸龙头与港股/ADR 折溢价</span>
+      </a>
+    </div>
+  </Section>
+
+  <Section id="sec-norm" title="中国主要宽基归一化走势" sub="Base = 100 · 近 1 年相对强弱" card>
+    <div id="cn-eq-norm-chart" class="chart chart-md"></div>
+    <div id="cn-eq-norm-note"></div>
+  </Section>
+
+  <Section id="sec-broad" title="宽基指数横截面" sub="A 股 8 大宽基与港股双指数涨跌、回撤与估值" card>
+    <div id="cn-eq-broad-tbl"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['专题子页', 'sec-sub-pages'],
+  ['相对走势', 'sec-norm'],
+  ['宽基横截面', 'sec-broad'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/equities');
+  R.setAsOf([
+    ['中证指数', d.as_of],
+    ['国证指数', d.as_of],
+    ['腾讯行情', d.as_of],
+  ]);
+
+  const judgeEl = document.getElementById('cn-eq-judge');
+  judgeEl.innerHTML = R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  const t = c.turnover || {};
+  const b = c.breadth || {};
+  const chg = (v) => (v == null ? '—' : R.chgSpan(v));
+  document.getElementById('cn-eq-kpi').replaceChildren(
+    R.cards([
+      {
+        label: '沪深300',
+        value: R.num(c.csi300?.close, 1),
+        sub: `1D ${chg(c.csi300?.chg_1d_pct)} · 20D ${chg(c.csi300?.chg_20d_pct)}`,
+      },
+      {
+        label: '创业板指',
+        value: R.num(c.chinext?.close, 1),
+        sub: `1D ${chg(c.chinext?.chg_1d_pct)} · 20D ${chg(c.chinext?.chg_20d_pct)}`,
+      },
+      {
+        label: '恒生科技',
+        value: R.num(c.hstech?.close, 1),
+        sub: `1D ${chg(c.hstech?.chg_1d_pct)} · 20D ${chg(c.hstech?.chg_20d_pct)}`,
+      },
+      {
+        label: '沪深两市成交额',
+        value: t.latest == null ? '—' : `${R.num(t.latest, 0)} 亿`,
+        sub: t.ratio == null ? '—' : `MA5/MA60 ${R.num(t.ratio, 2)}x · 60D均 ${R.num(t.ma60, 0)} 亿`,
+      },
+      {
+        label: '宽基站上 MA60',
+        value: b.pct == null ? '—' : `${b.above_ma60}/${b.total} (${R.num(b.pct, 0)}%)`,
+        sub: '8 大 A 股宽基中期趋势广度',
+        vcolor: b.pct != null ? (b.pct >= 75 ? 'var(--up)' : b.pct <= 25 ? 'var(--down)' : undefined) : undefined,
+      },
+    ])
+  );
+
+  const normSeries = d.series?.broad_norm?.series || {};
+  const paletteKeys = ['blue', 'orange', 'green', 'purple', 'red'];
+  R.mkChart('cn-eq-norm-chart', (colors) => {
+    const names = Object.keys(normSeries);
+    return R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(1)) },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true },
+        series: names.map((name, i) => ({
+          name,
+          type: 'line',
+          showSymbol: false,
+          data: normSeries[name],
+          lineStyle: { width: i === 0 ? 2 : 1.5 },
+          itemStyle: { color: colors[paletteKeys[i % paletteKeys.length]] },
+        })),
+      },
+      colors
+    );
+  });
+  document
+    .getElementById('cn-eq-norm-note')
+    .replaceChildren(R.secNote('各指数按共同起始日归一化至 Base = 100，便于直接对比在岸与离岸相对强弱。', { fold: true }));
+
+  const allIdx = [...(d.broad_indices || []), ...(d.hk_indices || [])];
+  document.getElementById('cn-eq-broad-tbl').replaceChildren(
+    R.table(
+      ['指数', '代码', '最新点位', '1D', '5D', '20D', 'YTD', '52W分位', '距高点回撤', 'PE', 'MA60'],
+      allIdx,
+      {
+        name: (v) => R.esc(v),
+        code: (v) => R.esc(v),
+        close: (v, row) => `${row.currency === 'HKD' ? 'HK$' : ''}${R.num(v, 1)}`,
+        chg_1d_pct: (v) => chg(v),
+        chg_5d_pct: (v) => chg(v),
+        chg_20d_pct: (v) => chg(v),
+        ytd_pct: (v) => chg(v),
+        pct_52w: (v) => (v == null ? '—' : `${R.num(v, 0)}%`),
+        drawdown_pct: (v) => (v == null ? '—' : `${R.num(v, 1)}%`),
+        pe: (v) => (v == null ? '—' : `${R.num(v, 1)}x`),
+        above_ma60: (v) =>
+          v
+            ? '<span class="re-badge bull">高于</span>'
+            : '<span class="re-badge bear">低于</span>',
+      },
+      ['name', 'code', 'close', 'chg_1d_pct', 'chg_5d_pct', 'chg_20d_pct', 'ytd_pct', 'pct_52w', 'drawdown_pct', 'pe', 'above_ma60'],
+      true
+    )
+  );
+
+  R.foot(d.generator, {
+    src: '中证指数 · 国证指数 · 腾讯行情 · Yahoo Finance',
+    note: '单指数保留原始计价币种，相对走势按共同起点归一化至 100',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-equities', () => ({
+      title: '中国权益总览',
+      src: '中证指数 · 国证指数 · 腾讯行情 · Yahoo Finance',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['沪深300', `${R.num(c.csi300?.close, 1)} · 1D ${R.fmtPct(c.csi300?.chg_1d_pct)}`, `20D ${R.fmtPct(c.csi300?.chg_20d_pct)}`],
+        ['恒生科技', `${R.num(c.hstech?.close, 1)} · 1D ${R.fmtPct(c.hstech?.chg_1d_pct)}`, `20D ${R.fmtPct(c.hstech?.chg_20d_pct)}`],
+        ['沪深两市成交额', t.latest == null ? '—' : `${R.num(t.latest, 0)} 亿元`, `MA5/MA60 ${R.num(t.ratio, 2)}x`],
+        ['宽基趋势广度', `${b.above_ma60}/${b.total} (${R.num(b.pct, 0)}%)`, '站上 MA60 占比'],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-eq-judge', 'cn-eq-kpi', 'cn-eq-broad-tbl'], e));
+</script>
+</TopicLayout>

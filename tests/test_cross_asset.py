@@ -73,8 +73,15 @@ def test_full_ticker_set_alerts_populated():
     )
     m, a = compute_correlation_matrix(df)
     assert list(m.columns) == list(TICKERS)
-    assert len(a) == 4
-    assert set(a) == {"SPX_TLT_30d", "WTI_SPX_30d", "DXY_HYG_30d", "MOVE_SPX_30d"}
+    assert len(a) == 6
+    assert set(a) == {
+        "SPX_TLT_30d",
+        "WTI_SPX_30d",
+        "DXY_HYG_30d",
+        "MOVE_SPX_30d",
+        "CGB10Y_USDCNH_30d",
+        "HSTECH_NDX_30d",
+    }
     for v in a.values():
         assert -1 <= v <= 1
 
@@ -87,6 +94,8 @@ def test_alerts_labels_match_keys():
         "WTI_SPX_30d",
         "DXY_HYG_30d",
         "MOVE_SPX_30d",
+        "CGB10Y_USDCNH_30d",
+        "HSTECH_NDX_30d",
     }
 
 

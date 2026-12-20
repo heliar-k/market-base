@@ -1150,6 +1150,42 @@ def get_home_lines() -> dict:
             geo_overview,
             _geo_home,
         ),
+        (
+            "cn-equities",
+            "中国权益",
+            get_china_equities,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
+        (
+            "cn-rates",
+            "中债与利差",
+            get_china_rates,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
+        (
+            "cn-liquidity",
+            "央行与流动性",
+            get_china_liquidity,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
+        (
+            "cn-credit",
+            "社融与信用",
+            get_china_credit,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
+        (
+            "cn-inflation",
+            "中国通胀与内需",
+            get_china_inflation,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
+        (
+            "cn-growth",
+            "景气与外贸",
+            get_china_growth,
+            lambda d: (d.get("summary_line", ""), d.get("as_of")),
+        ),
     ]
 
     lines: list[dict] = []
@@ -1173,58 +1209,61 @@ def get_home_lines() -> dict:
 # ── consensus（多源共识层，ADR-0004）────────────────────────────────
 
 
-@app.get("/api/consensus")
-def get_consensus() -> dict:
-    """两级共识状态卡（市场风险轴 + 宏观条件轴）+ 定稿标注。
-
-    finalized = 当日 history 行 source=final（daily-full 收盘定稿后为真；
-    盘中/首次计算为假，前端标「盘中临时值」）。历史缺失不阻断计算。
-    """
-    from src.consensus import ROOT, compute
-
-    out = compute()
+def _check_consensus_finalized(
+    hist_path: Path, ref_date: str | None, mkt_state: str, mac_state: str, tag: str
+) -> tuple[bool, str]:
+    """校验历史定稿行与现算状态是否一致，返回 (finalized, state_source)。"""
     finalized = False
     finalized_state: tuple[str, str] | None = None
-    hist_path = ROOT / "data/consensus/history.csv"
-    if out.get("ref_date") and hist_path.exists():
+    if ref_date and hist_path.exists():
         try:
             hist = pd.read_csv(hist_path)
-            rows = hist[hist["date"] == out["ref_date"]]
+            rows = hist[hist["date"] == ref_date]
             if not rows.empty and str(rows.iloc[0]["source"]) == "final":
-                # 缺列/空值不能算「已定稿」：str(NaN) 会变成字面量 'nan' 当状态词下发，
-                # 缺列则 KeyError 被上面 except 吞掉后 finalized 仍为 True —— 徽章照样
-                # 给现算值背书，正是这一段要治的病。
                 ms, xs = rows.iloc[0].get("market_state"), rows.iloc[0].get("macro_state")
                 if pd.notna(ms) and str(ms).strip() and pd.notna(xs) and str(xs).strip():
                     finalized = True
                     finalized_state = (str(ms), str(xs))
-        except Exception as e:  # 历史缺失/损坏不阻断状态卡，但不静默（§8 反静默精神）
-            print(f"consensus finalized 标注失败: {e}")
+        except Exception as e:
+            print(f"consensus {tag} finalized 标注失败: {e}")
 
-    # finalized 徽章不能给「这一次算出来的数字」背书。
-    # compute() 是导出时点现算的，而 history 里的 final 行是收盘时落盘的 —— 两者读的是
-    # 不同时刻的底层表。intraday-refresh 尾班（21:52）晚于 daily-full 定稿（21:15），
-    # 且 crypto-hourly 每小时都会 dispatch 部署，于是「已定稿」徽章每天都在给一个
-    # 从未被记录的现算状态背书（实测只改 VIX 一行就能让 state 从 risk-on 翻 risk-off，
-    # 徽章仍是已定稿）。
-    #
-    # 做法：只摘徽章、不改状态。覆盖 state 会漏掉 cls / n_on / n_off / members 等
-    # 派生字段（它们各自从 members 现算），结果是「绿色的卡写着分歧、旁边 5 个 ✓ 0 个 ✗」
-    # 的自相矛盾。history 只存了 state 字符串，无法据此重建成员明细，所以回退成
-    # 「盘中临时值」是唯一自洽的口径：数据确实在定稿后被刷新了，状态未重新定稿。
     state_source = "computed"
     if finalized and finalized_state is not None:
-        cur = (str(out["market"].get("state")), str(out["macro"].get("state")))
+        cur = (str(mkt_state), str(mac_state))
         if cur != finalized_state:
             print(
-                f"consensus: 现算状态 {cur} 与当日 final 留痕 {finalized_state} 不一致"
+                f"consensus ({tag}): 现算状态 {cur} 与当日 final 留痕 {finalized_state} 不一致"
                 f"（定稿后底层数据又被刷新）→ 徽章退回盘中临时值，不背书现算结果"
             )
             finalized = False
             state_source = "diverged_from_final"
+    return finalized, state_source
 
+
+@app.get("/api/consensus")
+def get_consensus() -> dict:
+    """中美四卡共识状态（美国市场/宏观 + 中国市场/宏观）+ 各自定稿标注。"""
+    from src.consensus import ROOT, compute
+
+    out = compute()
+    finalized, state_source = _check_consensus_finalized(
+        ROOT / "data/consensus/history.csv",
+        out.get("ref_date"),
+        str(out["market"].get("state")),
+        str(out["macro"].get("state")),
+        "us",
+    )
+    cn_finalized, cn_state_source = _check_consensus_finalized(
+        ROOT / "data/consensus/history_cn.csv",
+        out.get("cn_ref_date"),
+        str((out.get("cn_market") or {}).get("state", "")),
+        str((out.get("cn_macro") or {}).get("state", "")),
+        "cn",
+    )
     out["state_source"] = state_source
     out["finalized"] = finalized
+    out["cn_state_source"] = cn_state_source
+    out["cn_finalized"] = cn_finalized
     return out
 
 
@@ -1729,6 +1768,54 @@ def get_china_overview() -> dict:
     return generate_china_overview()
 
 
+@app.get("/api/china/equities")
+def get_china_equities() -> dict:
+    """中国权益：A股 8 大宽基、港股双指数、A股/港股/中概龙头与双地折溢价。"""
+    from src.cn_equity_analysis import generate_cn_equities
+
+    return generate_cn_equities()
+
+
+@app.get("/api/china/rates")
+def get_china_rates() -> dict:
+    """中债全曲线、中美利差与境内 AAA 信用利差。"""
+    from src.cn_rates_analysis import generate_cn_rates
+
+    return generate_cn_rates()
+
+
+@app.get("/api/china/liquidity")
+def get_china_liquidity() -> dict:
+    """中国央行政策利率、银行间资金面、非银分层与 OMO 投放。"""
+    from src.cn_liquidity_analysis import generate_cn_liquidity
+
+    return generate_cn_liquidity()
+
+
+@app.get("/api/china/credit")
+def get_china_credit() -> dict:
+    """中国社融存量/增量结构、居民与企业中长期贷款及 M1/M2 活化度。"""
+    from src.cn_credit_analysis import generate_cn_credit
+
+    return generate_cn_credit()
+
+
+@app.get("/api/china/inflation")
+def get_china_inflation() -> dict:
+    """中国通胀（CPI/PPI）、社零、季度居民收支、房地产与中美对照。"""
+    from src.china_analysis import generate_cn_inflation
+
+    return generate_cn_inflation()
+
+
+@app.get("/api/china/growth")
+def get_china_growth() -> dict:
+    """中国 PMI 分项、工业增加值与月度货物进出口。"""
+    from src.china_analysis import generate_cn_growth
+
+    return generate_cn_growth()
+
+
 # ── assets hub（复刻 timsun.net/assets）──────────────────────────────
 
 
@@ -1853,12 +1940,12 @@ def get_assets_prices() -> dict:
     from src.config import (
         ROOT,  # 函数内 import：与 macro.py 同模式，测试 monkeypatch 生效
     )
+    from src.cross_asset import load_merged_prices
 
     path = ROOT / "data" / "yfinance" / "asset_prices.csv"
     if not path.exists():
         raise HTTPException(404, "asset_prices.csv 不存在（先运行 ./bin/fetch_yfinance）")
-    df = pd.read_csv(path, index_col="date", parse_dates=True)
-    df = df[[c for c in df.columns if not c.endswith("_volume")]]
+    df = load_merged_prices(ROOT)
     df = df.round(4).reset_index()
     df["date"] = df["date"].dt.strftime("%Y-%m-%d")
     # replace 而非 where：float 列上 where(cond, None) 会把 None 当 NaN → 静默 no-op

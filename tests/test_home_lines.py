@@ -21,7 +21,7 @@ from src.server import (
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 10 个专题引擎；少一行就是某个引擎的叙事字段改名/断供了（红的时候看 skip 日志）
+# 16 个专题引擎（10 个原全球/美国专题 + 6 个中国专题）；少一行就是某个引擎的叙事字段改名/断供了
 EXPECTED_KEYS = {
     "rates",
     "credit",
@@ -33,6 +33,12 @@ EXPECTED_KEYS = {
     "assets",
     "fed",
     "geo",
+    "cn-equities",
+    "cn-rates",
+    "cn-liquidity",
+    "cn-credit",
+    "cn-inflation",
+    "cn-growth",
 }
 
 # 触发签字符预算：卡片右上角 275px 档可用约 118px（约 10 个汉字），控制在短口径内。

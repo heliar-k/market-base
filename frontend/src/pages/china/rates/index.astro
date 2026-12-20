@@ -1,0 +1,200 @@
+---
+import TopicLayout from '../../../layouts/TopicLayout.astro';
+import Section from '../../../components/Section.astro';
+---
+<TopicLayout title="中债与利差">
+  <div class="page-toc" id="page-toc"></div>
+
+  <Section id="sec-judge" title="结构研判" sub="中债曲线形态、中美利差约束与境内信用定价">
+    <div id="cn-rates-judge"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <Section id="sec-kpi" title="核心读数" sub="国债基准利率、中美利差与高等级信用利差">
+    <div id="cn-rates-kpi"><div class="re-loading">加载中…</div></div>
+  </Section>
+
+  <div class="re-duo">
+    <Section id="sec-curve" title="中债期限结构对比" sub="3M – 30Y（%）" card>
+      <div id="cn-curve-chart" class="chart chart-md"></div>
+    </Section>
+    <Section id="sec-curve-tbl" title="关键期限变动" sub="近 1 月变动（bp）" card>
+      <div id="cn-curve-tbl"><div class="re-loading">加载中…</div></div>
+    </Section>
+  </div>
+
+  <Section id="sec-uscn" title="中美利差与汇率掉期联动" sub="中美 10Y / 30Y 利差（bp）、USDCNH 与 CFETS 1Y 掉期点">
+    <div class="re-duo">
+      <Section id="sec-uscn-fx" title="中美 10Y / 30Y 利差 vs USDCNH" sub="中−美利差（bp）与离岸人民币" card>
+        <div id="cn-uscn-chart" class="chart chart-md"></div>
+        <div id="cn-uscn-note"></div>
+      </Section>
+      <Section id="sec-swap" title="CFETS 1Y 远期掉期点" sub="人民币隐含利差代理（pips）" card>
+        <div id="cn-swap-chart" class="chart chart-md"></div>
+        <div id="cn-swap-note"></div>
+      </Section>
+    </div>
+  </Section>
+
+  <Section id="sec-credit" title="境内 AAA 信用利差" sub="3Y / 5Y AAA 中短票与商业银行债相对同期限国债（bp）" card>
+    <div id="cn-credit-spread-chart" class="chart chart-md"></div>
+    <div id="cn-credit-spread-note"></div>
+  </Section>
+
+  <div class="re-foot-page" slot="foot" id="re-foot"></div>
+
+<script is:inline>
+document.getElementById('page-toc').innerHTML = [
+  ['结构研判', 'sec-judge'],
+  ['核心读数', 'sec-kpi'],
+  ['中债曲线', 'sec-curve'],
+  ['中美利差', 'sec-uscn'],
+  ['信用利差', 'sec-credit'],
+].map(([t, id]) => `<a href="#${id}">${t}</a>`).join('');
+
+async function load() {
+  const d = await R.get('/api/china/rates');
+  R.setAsOf([
+    ['中债登', d.as_of],
+    ['FRED', d.us_as_of],
+    ['外汇行情', d.fx_as_of]
+  ]);
+
+  document.getElementById('cn-rates-judge').innerHTML =
+    R.judgeRow((d.signals || []).map((s) => [s.title, s.text])) || '<p class="re-source">暂无研判</p>';
+
+  const c = d.cards || {};
+  document.getElementById('cn-rates-kpi').replaceChildren(
+    R.cards([
+      { label: '中债 10Y', value: R.fmtPct(c.cgb_10y), sub: `1Y ${R.fmtPct(c.cgb_1y)} · 2Y ${R.fmtPct(c.cgb_2y)} · 30Y ${R.fmtPct(c.cgb_30y)}` },
+      { label: '中债 1s10s / 2s10s', value: c.spread_1s10s_bp == null ? '—' : `${R.num(c.spread_1s10s_bp, 1)}bp`, sub: `2s10s ${c.spread_2s10s_bp == null ? '—' : R.num(c.spread_2s10s_bp, 1) + 'bp'} · 10s30s ${c.spread_10s30s_bp == null ? '—' : R.num(c.spread_10s30s_bp, 1) + 'bp'}` },
+      { label: '中美 10Y 利差', value: c.us_cn_10y_bp == null ? '—' : `${R.num(c.us_cn_10y_bp, 0)}bp`, sub: `2Y ${c.us_cn_2y_bp == null ? '—' : R.num(c.us_cn_2y_bp, 0) + 'bp'} · 30Y ${c.us_cn_30y_bp == null ? '—' : R.num(c.us_cn_30y_bp, 0) + 'bp'}` },
+      { label: '3Y AAA 中票利差', value: c.aaa_cp_3y_spread_bp == null ? '—' : `${R.num(c.aaa_cp_3y_spread_bp, 1)}bp`, sub: `分位 ${c.aaa_cp_3y_pct == null ? '—' : R.num(c.aaa_cp_3y_pct, 0) + '%'} · CFETS 1Y ${c.swap_1y_pips == null ? '—' : R.num(c.swap_1y_pips, 0) + ' pips'}` },
+    ])
+  );
+
+  const curve = d.curve || [];
+  const tenors = curve.map((r) => r.tenor);
+  R.mkChart('cn-curve-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : Number(v).toFixed(3) + '%') },
+        legend: { top: 0 },
+        xAxis: { type: 'category', data: tenors },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: '最新', type: 'line', data: curve.map((r) => r.latest), lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '1月前', type: 'line', data: curve.map((r) => r.m1), lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.orange } },
+          { name: '1年前', type: 'line', data: curve.map((r) => r.y1), lineStyle: { width: 1.5, type: 'dotted' }, itemStyle: { color: colors.gray } },
+        ],
+      },
+      colors
+    )
+  );
+
+  const bpSpan = (v) => {
+    if (v == null) return '—';
+    const cls = v > 0 ? 'up' : v < 0 ? 'down' : 'neutral';
+    return `<span class="${cls}">${R.fmtChg('bp', v)}</span>`;
+  };
+  document.getElementById('cn-curve-tbl').replaceChildren(
+    R.table(
+      ['期限', '最新 (%)', '1周前', '1月前', '1年前', '1M变化 (bp)'],
+      curve,
+      {
+        tenor: (v) => R.esc(v),
+        latest: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        w1: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        m1: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        y1: (v) => (v == null ? '—' : Number(v).toFixed(3)),
+        chg_1m_bp: bpSpan,
+      },
+      ['tenor', 'latest', 'w1', 'm1', 'y1', 'chg_1m_bp'],
+      true
+    )
+  );
+
+  const s = d.series || {};
+  R.mkChart('cn-uscn-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis' },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: [
+          { type: 'value', name: '利差 (bp)', scale: true },
+          { type: 'value', name: 'USDCNH', scale: true, splitLine: { show: false } },
+        ],
+        series: [
+          { name: '中美10Y利差 (bp)', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.us_cn_10y_bp || [], lineStyle: { width: 2 }, itemStyle: { color: colors.blue } },
+          { name: '中美30Y利差 (bp)', type: 'line', yAxisIndex: 0, showSymbol: false, data: s.us_cn_30y_bp || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.green } },
+          { name: 'USDCNH (右轴)', type: 'line', yAxisIndex: 1, showSymbol: false, data: s.usdcnh || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.orange } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-uscn-note')
+    .replaceChildren(R.secNote('中美利差 = 中债收益率减美债收益率（负值表示倒挂）；倒挂走阔常加大人民币汇率与外资流入约束。', { fold: true }));
+
+  R.mkChart('cn-swap-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : `${Number(v).toFixed(0)} pips`) },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value}' } },
+        series: [
+          { name: 'CFETS 1Y 掉期点', type: 'line', showSymbol: false, data: s.swap_1y || [], lineStyle: { width: 2 }, itemStyle: { color: colors.purple } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-swap-note')
+    .replaceChildren(R.secNote('1 年期外汇掉期点由利率平价决定，负值加深反映人民币隐含利率低于美元资金利率。', { fold: true }));
+
+  R.mkChart('cn-credit-spread-chart', (colors) =>
+    R.lineOption(
+      {
+        tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '—' : `${Number(v).toFixed(1)} bp`) },
+        legend: { top: 0 },
+        xAxis: { type: 'time', boundaryGap: false },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value} bp' } },
+        series: [
+          { name: '3Y AAA 中短票利差', type: 'line', showSymbol: false, data: s.aaa_cp_3y_spread_bp || [], lineStyle: { width: 2 }, itemStyle: { color: colors.red } },
+          { name: '5Y AAA 中短票利差', type: 'line', showSymbol: false, data: s.aaa_cp_5y_spread_bp || [], lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: colors.orange } },
+          { name: '3Y AAA 银行债利差', type: 'line', showSymbol: false, data: s.aaa_bank_3y_spread_bp || [], lineStyle: { width: 1.5 }, itemStyle: { color: colors.green } },
+        ],
+      },
+      colors
+    )
+  );
+  document
+    .getElementById('cn-credit-spread-note')
+    .replaceChildren(R.secNote('中债登每日 17:30 发布在岸国债、AAA 商业银行普通债与 AAA 中短期票据到期收益率曲线。', { fold: true }));
+
+  R.foot(d.generator, {
+    src: '中债登 · 中国货币网 · FRED · 外汇快照',
+    note: '2Y 国债由中国货币网曲线补齐，其余标准期限与信用曲线来自中债登',
+  });
+
+  if (window.AICtx) {
+    AICtx.declare('china-rates', () => ({
+      title: '中债与利差',
+      src: '中债登 · 中国货币网 · FRED',
+      asOf: d.as_of,
+      priority: 11,
+      facts: [
+        ['中债 10Y / 30Y', `${R.fmtPct(c.cgb_10y)} / ${R.fmtPct(c.cgb_30y)}`, `1s10s ${R.num(c.spread_1s10s_bp, 1)}bp`],
+        ['中美 10Y 利差', `${R.num(c.us_cn_10y_bp, 0)}bp`, `1M 变动 ${R.num(c.us_cn_10y_chg1m_bp, 1)}bp`],
+        ['3Y AAA 中票利差', `${R.num(c.aaa_cp_3y_spread_bp, 1)}bp`, `分位 ${R.num(c.aaa_cp_3y_pct, 0)}%`],
+      ],
+    }));
+  }
+}
+
+load().catch((e) => R.fail(['cn-rates-judge', 'cn-rates-kpi', 'cn-curve-tbl'], e));
+</script>
+</TopicLayout>

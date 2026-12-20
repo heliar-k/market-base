@@ -934,3 +934,19 @@ API 响应 `generator` 字段标记 `rules` / `llm`，前端无感。
 - **加密衍生品**：OKX rubik L/S-ratio 端点已废弃（404），多空比用
   `rubik/stat/taker-volume` 买/卖成交额比代理；CME 基差 = yfinance BTC=F − Deribit
   现货指数。
+
+---
+
+## 中国宏观与资产工作台 — `data/china/` & `data/consensus/history_cn.csv`
+
+工作日北京时间 18:12（`asia-close` 班次）与次日 05:00（`daily-full` 兜底）拉取，纯公开免 Key 数据源：
+
+| 目录 / 文件 | 入口脚本 | 核心内容与口径 |
+|---|---|---|
+| `data/china/indices/{CODE}.csv` | `./bin/fetch_cn_equity` | 8 大 A 股宽基（中证/国证官网，含成交额与官方 PE）+ 恒生指数 / 恒生科技（腾讯日线） |
+| `data/china/equities/{TICKER}.csv` & `fundamentals.csv` | `./bin/fetch_cn_equity` | A 股 8 龙头、港股 6 龙头、美股中概 5 龙头及双地对照港股日线与 PE-TTM |
+| `data/china/rates/cgb_curve.csv` | `./bin/fetch_cgb` | 中债登国债 `3M–30Y`、AAA 商业银行债与 AAA 中短票全曲线 + 中国货币网 `2Y` 收益率（同步写 `data/fred/rates/cgb.csv`） |
+| `data/china/liquidity/interbank_rates.csv` & `pbc_omo.csv` | `./bin/fetch_cn_money` | 中国货币网 `FDR/FR` 回购定盘、`SHIBOR` 全期限、`LPR` 1Y/5Y 与人民银行 OMO 投放/到期/净投放（`*_100m_cny` 为亿元人民币） |
+| `data/china/credit/tsf_money.csv` | `./bin/fetch_pbc_credit` | 人民银行社融存量（万亿）及同比、社融增量分项、M2/M1/M0 及同比、住户/企业中长期贷款（`*_100m_cny` 为亿元人民币） |
+| `data/china/macro/{pmi,industrial,trade}.csv` | `./bin/fetch_cn_macro` | 国家统计局英文发布稿 PMI 分项、规模以上工业增加值与货物进出口（`*_b_cny` 为十亿元人民币） |
+| `data/consensus/history_cn.csv` | `uv run python -m src.consensus --finalize-cn` | 中国市场卡 + 中国宏观卡亚太收盘定稿留痕（按 `XSHG` / `XHKG` 交易日历判定票龄） |

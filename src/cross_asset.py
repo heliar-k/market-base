@@ -16,6 +16,7 @@
 """
 
 import logging
+from pathlib import Path
 
 import pandas as pd
 
@@ -32,6 +33,9 @@ TICKERS = [
     "RUT",
     "DJI",
     "SOX",
+    "CSI300",
+    "HSTECH",
+    "CGB10Y",
     "TLT",
     "IEF",
     "HYG",
@@ -48,6 +52,7 @@ TICKERS = [
     "DXY",
     "USDJPY",
     "EURUSD",
+    "USDCNH",
     "MOVE",
 ]
 
@@ -58,6 +63,9 @@ ASSETS = {
     "RUT": {"group": "equity", "label": "罗素2000"},
     "DJI": {"group": "equity", "label": "道指"},
     "SOX": {"group": "equity", "label": "费城半导体"},
+    "CSI300": {"group": "china", "label": "沪深300"},
+    "HSTECH": {"group": "china", "label": "恒生科技"},
+    "CGB10Y": {"group": "china", "label": "中债10Y"},
     "TLT": {"group": "bond", "label": "长期国债"},
     "IEF": {"group": "bond", "label": "7-10年国债"},
     "HYG": {"group": "credit", "label": "高收益债"},
@@ -74,10 +82,12 @@ ASSETS = {
     "DXY": {"group": "fx", "label": "美元指数"},
     "USDJPY": {"group": "fx", "label": "美元/日元"},
     "EURUSD": {"group": "fx", "label": "欧元/美元"},
+    "USDCNH": {"group": "fx", "label": "美元/离岸人民币"},
     "MOVE": {"group": "vol", "label": "MOVE债市波动"},
 }
 GROUP_LABELS = {
     "equity": "美股",
+    "china": "中国资产",
     "bond": "国债",
     "credit": "信用",
     "commodity": "商品",
@@ -86,8 +96,8 @@ GROUP_LABELS = {
     "vol": "波动率",
 }
 
-# 扩展列（历史段可能为 NaN，不可用于行级 dropna）
-EXTENDED_TICKERS = {"ETH", "NG", "EURUSD"}
+# 扩展列（历史段或节假日节奏不同，不可用于美股行级 dropna）
+EXTENDED_TICKERS = {"ETH", "NG", "EURUSD", "CSI300", "HSTECH", "CGB10Y", "USDCNH"}
 # 行过滤只看核心标的（扩展列与核心列相关性由 rolling corr 两两有效对计算）
 CORE_TICKERS = [t for t in TICKERS if t not in EXTENDED_TICKERS]
 
@@ -97,11 +107,36 @@ ALERTS = [
     ("WTI", "SPX", "WTI_SPX_30d", "油股相关性（滞胀/需求驱动判别）"),
     ("DXY", "HYG", "DXY_HYG_30d", "美元-信用（金融条件收紧信号）"),
     ("MOVE", "SPX", "MOVE_SPX_30d", "债市波动-股票（久期对冲有效性）"),
+    ("CGB10Y", "USDCNH", "CGB10Y_USDCNH_30d", "中债10Y-离岸人民币（中美利差与汇率约束）"),
+    ("HSTECH", "NDX", "HSTECH_NDX_30d", "恒生科技-纳指100（中美科技风险共振）"),
 ]
 WINDOW = 30
 
 MATRIX_PATH = ROOT / "data" / "cross_asset" / "correlation.csv"
 ALERTS_PATH = ROOT / "data" / "cross_asset" / "alerts.csv"
+
+
+def load_merged_prices(root: Path = ROOT) -> pd.DataFrame:
+    """加载资产快照宽表并合并中国跨资产基准（沪深300 / 恒生科技 / 中债10Y / USDCNH）。"""
+    path = root / "data" / "yfinance" / "asset_prices.csv"
+    prices = pd.read_csv(path, index_col="date", parse_dates=True)
+    prices = prices[[c for c in prices.columns if not c.endswith("_volume")]]
+
+    extras: list[tuple[str, object, str]] = [
+        ("CSI300", root / "data/china/indices/000300.SS.csv", "close"),
+        ("HSTECH", root / "data/china/indices/HSTECH.csv", "close"),
+        ("CGB10Y", root / "data/china/rates/cgb_curve.csv", "cgb_10y"),
+        ("USDCNH", root / "data/fx/fx_pairs.csv", "USDCNH"),
+    ]
+    for col_name, fp, src_col in extras:
+        if not fp.exists():
+            continue
+        df = pd.read_csv(fp, index_col="date", parse_dates=True)
+        if src_col in df.columns:
+            s = pd.to_numeric(df[src_col], errors="coerce").dropna().rename(col_name)
+            s = s[~s.index.duplicated(keep="last")]
+            prices = prices.join(s, how="left")
+    return prices
 
 
 def compute_correlation_matrix(
@@ -112,26 +147,23 @@ def compute_correlation_matrix(
     矩阵行/列按 TICKERS 顺序；标量 = 对应 (i, j) 的 30 日相关系数。
     """
     cols = [c for c in TICKERS if c in prices.columns]
-    rets = prices[cols].pct_change()
-    # min_periods=10：扩展列（ETH/NG/EURUSD，历史不足 30 日）按窗口内有效观测计算；
-    # 默认为 window 时窗口内任一 NaN（含 pct_change 首值 NaN）即整格空白。
+    # fill_method=None：休市日留 NaN，rolling corr 自动按两两共同有效交易日成对计算
+    rets = prices[cols].pct_change(fill_method=None)
+    # min_periods=10：扩展列（含不同节假日日历的中国标的）按窗口内共同有效观测计算
     corr = rets.rolling(window, min_periods=10).corr()  # MultiIndex (date, i) × j
     latest = corr.loc[corr.index.get_level_values(0).max()]
 
     alerts = {}
     for i, j, name, _label in ALERTS:
-        if i in cols and j in cols:
+        if i in cols and j in cols and pd.notna(latest.loc[i, j]):
             alerts[name] = round(float(latest.loc[i, j]), 4)
     return latest, alerts
 
 
 def main() -> None:
-    path = ROOT / "data" / "yfinance" / "asset_prices.csv"
-    prices = pd.read_csv(path, index_col="date", parse_dates=True)
-    prices = prices[[c for c in prices.columns if not c.endswith("_volume")]]
+    prices = load_merged_prices(ROOT)
     # 周末行部分标的无值（BTC/外汇 7×24 有、股票/债券无）→ 相关性按交易日算。
-    # 行过滤只看核心标的（扩展列 ETH/NG/EURUSD 历史段可能为 NaN，拖累全部行）；
-    # 扩展列与核心列的相关性由 rolling corr 按两两有效对计算（dropna 不适用于扩展列）。
+    # 行过滤只看核心标的（扩展列与不同节假日的中国标的由 rolling corr 按两两有效对计算）。
     core_cols = [c for c in CORE_TICKERS if c in prices.columns]
     prices = prices.dropna(subset=core_cols)
     if len(prices) < WINDOW + 1:

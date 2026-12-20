@@ -24,15 +24,17 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import TypedDict
 
 import pandas as pd
 
+from .analysis_utils import sessions_since
 from .clock import ET
 from .config import ROOT
 
@@ -189,6 +191,18 @@ CHECKS: list[Check] = [
     _c("data/china/399006.SZ_daily.csv", D, "创业板指日线（国证指数）"),
     _c("data/china/300308.SZ_daily.csv", D, "中际旭创日线"),
     _c("data/china/300502.SZ_daily.csv", D, "新易盛日线"),
+    _c("data/china/indices/000300.SS.csv", 2, "沪深300 日线", calendar="XSHG"),
+    _c("data/china/indices/HSTECH.csv", 2, "恒生科技日线", calendar="XHKG"),
+    _c("data/china/equities/600519.SS.csv", 2, "A 股核心龙头日线（贵州茅台）", calendar="XSHG"),
+    _c("data/china/equities/0700.HK.csv", 2, "港股核心龙头日线（腾讯控股）", calendar="XHKG"),
+    _c("data/china/rates/cgb_curve.csv", 2, "中债全曲线与 AAA 信用曲线", calendar="XSHG"),
+    _c("data/china/liquidity/interbank_rates.csv", 2, "中国银行间资金利率与 LPR", calendar="XSHG"),
+    _c("data/china/liquidity/pbc_omo.csv", 3, "人民银行公开市场操作", calendar="XSHG"),
+    _c("data/china/credit/tsf_money.csv", 55, "人民银行社融与 M1/M2（月频）"),
+    _c("data/china/macro/pmi.csv", 50, "国家统计局制造业/非制造业 PMI（月频）"),
+    _c("data/china/macro/industrial.csv", 55, "规模以上工业增加值（月频）"),
+    _c("data/china/macro/trade.csv", 55, "海关月度货物进出口（月频）"),
+    _c("data/consensus/history_cn.csv", 2, "中国共识状态留痕（亚太收盘定稿）", calendar="XSHG"),
     _c(
         "data/china/300308.SZ_quarterly.csv",
         150,
@@ -323,15 +337,8 @@ def _last_csv_date(path: Path, column: str | None, require: str | None = None) -
     return None if dts.empty else dts.max().date()
 
 
-_XNYS = None
-
-
 def _kalshi_forward_date(fwd: Path, today: date | None) -> date | None:
-    """Kalshi 阶梯的可用最新日：有在交易合约时看 CSV 末行，全部结算后看抓取状态。
-
-    fetch_kalshi 在合约集体结算时不写 CSV（源侧确实没有可入库的档位），此时新鲜度由
-    kalshi_status.json 的 last_checked 承担——抓取任务真的停摆时它同样会过期，断言仍有效。
-    """
+    """Kalshi 阶梯的可用最新日：有在交易合约时看 CSV 末行，全部结算后看抓取状态。"""
     csv_date = _last_csv_date(fwd, None) if fwd.exists() else None
     status_path = fwd.with_name("kalshi_status.json")
     if not status_path.exists():
@@ -351,16 +358,9 @@ def _kalshi_forward_date(fwd: Path, today: date | None) -> date | None:
     return checked
 
 
-def _trading_days(last: date, today: date) -> int:
-    """落后交易日数：只数 XNYS 场次，周末与假日不计（预算按交易日计的数据集用）。"""
-    global _XNYS
-    if today <= last:
-        return 0
-    if _XNYS is None:
-        import exchange_calendars as xcals
-
-        _XNYS = xcals.get_calendar("XNYS")
-    return len(_XNYS.sessions_in_range(last + timedelta(days=1), today))
+def _trading_days(last: date, today: date, calendar: str = "XNYS") -> int:
+    """落后交易日数：复用 analysis_utils.sessions_since 按指定交易所日历计算。"""
+    return sessions_since(last, today, calendar=calendar)
 
 
 def latest(path: Path, chk: Check, today: date | None = None) -> date | None:
@@ -400,7 +400,7 @@ def audit(
             continue
         base = (et_today or today) if chk["kind"] == "ahead" else today
         if chk.get("calendar"):
-            age = _trading_days(last, base)
+            age = _trading_days(last, base, str(chk["calendar"]))
         else:
             age = (base - last).days
         budget = chk["budget"]
@@ -567,19 +567,34 @@ def options_oi_pending_msg(root: Path, now_utc: datetime) -> str | None:
     return None
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="数据时效断言")
+    ap.add_argument(
+        "--scope",
+        choices=("all", "china"),
+        default="all",
+        help="all=全站检查；china=仅检查中国侧数据集（asia-close 班次用）",
+    )
+    args = ap.parse_args(argv)
     now_utc = datetime.now(timezone.utc)
     et_today = now_utc.astimezone(ET).date()
-    rows = audit(Path(ROOT), now_utc.date(), et_today=et_today)
-    msg = us_indices_placeholder_msg(Path(ROOT), now_utc)
-    if msg:  # 值维断言：日期新鲜但值是复制（占位行固化）
-        rows.append(("STALE", "data/yfinance/asset_prices.csv", None, msg, 0))
-    rmsg = roster_year_msg(Path(ROOT), now_utc.date())
-    if rmsg:  # 值维断言：roster 只有 year 列，日期预算套不上
-        rows.append(("STALE", "data/fed/roster.csv", None, rmsg, 0))
-    oi_msg = options_oi_pending_msg(Path(ROOT), now_utc)
-    if oi_msg:
-        rows.append(("STALE", "data/options_structure", None, oi_msg, 0))
+    china_prefixes = ("data/china/", "data/fred/rates/cgb.csv", "data/consensus/history_cn.csv")
+    selected = (
+        [c for c in CHECKS if c["path"].startswith(china_prefixes)]
+        if args.scope == "china"
+        else CHECKS
+    )
+    rows = audit(Path(ROOT), now_utc.date(), checks=selected, et_today=et_today)
+    if args.scope == "all":
+        msg = us_indices_placeholder_msg(Path(ROOT), now_utc)
+        if msg:  # 值维断言：日期新鲜但值是复制（占位行固化）
+            rows.append(("STALE", "data/yfinance/asset_prices.csv", None, msg, 0))
+        rmsg = roster_year_msg(Path(ROOT), now_utc.date())
+        if rmsg:  # 值维断言：roster 只有 year 列，日期预算套不上
+            rows.append(("STALE", "data/fed/roster.csv", None, rmsg, 0))
+        oi_msg = options_oi_pending_msg(Path(ROOT), now_utc)
+        if oi_msg:
+            rows.append(("STALE", "data/options_structure", None, oi_msg, 0))
     bad = [r for r in rows if r[0] != "ok"]
     print(f"数据时效（UTC {now_utc.date()} · 美东 {et_today}，{len(rows)} 项）")
     for status, path, age, note, budget in rows:
