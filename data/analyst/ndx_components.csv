@@ -2,13 +2,13 @@ ticker,company,category
 ADBE,Adobe Inc.,Technology
 AMD,Advanced Micro Devices,Technology
 ABNB,Airbnb,Consumer Discretionary
-ALNY,Alnylam Pharmaceuticals,Health Care
 GOOGL,Alphabet Inc. (Class A),Technology
 GOOG,Alphabet Inc. (Class C),Technology
 AMZN,Amazon,Consumer Discretionary
 AEP,American Electric Power,Utilities
 AMGN,Amgen,Health Care
 ADI,Analog Devices,Technology
+ANT,Anthropic,Technology
 AAPL,Apple Inc.,Technology
 AMAT,Applied Materials,Technology
 APP,AppLovin,Technology
@@ -28,12 +28,10 @@ CCEP,Coca-Cola Europacific Partners,Consumer Staples
 CMCSA,Comcast,Telecommunications
 CEG,Constellation Energy,Utilities
 CPRT,Copart,Consumer Discretionary
-CRWV,CoreWeave,Technology
 COST,Costco,Consumer Discretionary
 CRWD,CrowdStrike,Technology
 CSX,CSX Corporation,Industrials
 DDOG,Datadog,Technology
-DXCM,DexCom,Health Care
 FANG,Diamondback Energy,Energy
 DASH,DoorDash,Technology
 EXC,Exelon,Utilities
@@ -41,7 +39,9 @@ FAST,Fastenal,Industrials
 FER,Ferrovial,Industrials
 FTNT,Fortinet,Technology
 GEHC,GE HealthCare,Health Care
+GM,General Motors,Consumer Discretionary
 GILD,Gilead Sciences,Health Care
+HLT,Hilton Worldwide,Consumer Discretionary
 HONA,Honeywell Aerospace,Industrials
 HON,Honeywell Technologies,Industrials
 IDXX,Idexx Laboratories,Health Care
@@ -49,15 +49,16 @@ INTC,Intel,Technology
 INTU,Intuit,Technology
 ISRG,Intuitive Surgical,Health Care
 KDP,Keurig Dr Pepper,Consumer Staples
+KMB,Kimberly-Clark,Consumer Staples
 KLAC,KLA Corporation,Technology
 LRCX,Lam Research,Technology
 LIN,Linde plc,Basic Materials
 LITE,Lumentum,Technology
 MAR,Marriott International,Consumer Discretionary
 MRVL,Marvell Technology,Technology
+MDLN,Medline Inc.,Health Care
 MELI,Mercado Libre,Consumer Discretionary
 META,Meta Platforms,Technology
-MCHP,Microchip Technology,Technology
 MU,Micron Technology,Technology
 MSFT,Microsoft,Technology
 MSTR,MicroStrategy,Technology
@@ -70,7 +71,6 @@ NFLX,"Netflix, Inc.",Consumer Discretionary
 NVDA,Nvidia,Technology
 NXPI,NXP Semiconductors,Technology
 ORLY,O'Reilly Automotive,Consumer Discretionary
-ODFL,Old Dominion Freight Line,Industrials
 PCAR,Paccar,Consumer Discretionary
 PLTR,Palantir Technologies,Technology
 PANW,Palo Alto Networks,Technology
