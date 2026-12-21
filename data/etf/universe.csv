@@ -71,8 +71,10 @@ AMZD,Direxion Daily AMZN Bear 1X ETF,theme
 AMZU,Direxion Daily AMZN Bull 2X ETF,leveraged_inverse
 AMZZ,GraniteShares 2x Long AMZN Daily ETF,leveraged_inverse
 ANEL,Defiance Daily Target 2x Long ANET ETF,leveraged_inverse
+ANGG,SEI Ang Research Enhanced U.S. Large Cap Growth ETF,high_beta
 ANGL,VanEck Fallen Angel High Yield Bond ETF,bond
 ANGU,SEI Ang Research Enhanced U.S. Large Cap ETF,broad
+ANGV,SEI Ang Research Enhanced U.S. Large Cap Value ETF,factor_income
 ANS,GraniteShares 2x Short Anthropic Daily ETF,leveraged_inverse
 ANTC,Defiance 2X ANT Long Daily ETF,leveraged_inverse
 ANTD,Direxion Daily Anthropic Bear 2X ETF,leveraged_inverse
@@ -485,7 +487,6 @@ GIEQ,Goldman Sachs Data Enhanced International Equity ETF,commodity
 GIND,Goldman Sachs India Equity ETF,commodity
 GINX,SGI Enhanced Global Income ETF,factor_income
 GKAT,Scharf Global Opportunity ETF,broad
-GLCR,GlacierShares Nasdaq Iceland ETF,broad
 GLDB,IDX Alternative FIAT ETF,broad
 GLDI,"ETRACS Gold Shares Covered Call ETNs due February 2, 2033",commodity
 GLOW,VictoryShares WestEnd Global Equity ETF,broad
@@ -994,7 +995,6 @@ SEEM,SEI Select Emerging Markets Equity ETF,global
 SEIE,SEI Select International Equity ETF,global
 SEIS,SEI Select Small Cap ETF,broad
 SEMY,GraniteShares YieldBOOST Semiconductor ETF,theme
-SEPQ,STF Tactical Growth & Income ETF,factor_income
 SETM,Sprott Critical Materials ETF,broad
 SEUS,SEI QiM U.S. Equity Factor Allocation Active ETF,broad
 SFLO,VictoryShares Small Cap Free Cash Flow ETF,broad
@@ -1141,7 +1141,6 @@ TSUI,21Shares Sui Staking ETF,broad
 TSYX,TSPY Lift ETF,broad
 TSYY,GraniteShares YieldBOOST TSLA ETF,broad
 TTEQ,T. Rowe Price Technology ETF,broad
-TUG,STF Tactical Growth ETF,high_beta
 TUR,iShares MSCI Turkey ETF,broad
 TURF,T. Rowe Price Natural Resources ETF,broad
 TXCA,Northern Trust California Intermediate Tax-Exempt Bond ETF,bond
@@ -2263,7 +2262,7 @@ DIVO,Amplify CWP Enhanced Dividend Income ETF,factor_income
 DIVP,Cullen Enhanced Equity Income ETF,factor_income
 DIVS,Guinness Atkinson Dividend Builder ETF,factor_income
 DIVY,Sound Equity Dividend Income ETF,factor_income
-DIVZ,Polen Dividend Income ETF,factor_income
+DIVZ,Pathfinder Quality Dividend ETF,factor_income
 DJAN,FT Vest U.S. Equity Deep Buffer ETF - January,broad
 DJD,Invesco Dow Jones Industrial Average Dividend ETF,factor_income
 DJIA,Global X Dow 30 Covered Call ETF,broad
@@ -2295,6 +2294,7 @@ DOL,WisdomTree True Developed International Fund,global
 DON,WisdomTree U.S. MidCap Dividend Fund,factor_income
 DPRE,Virtus Duff & Phelps Real Estate Income ETF,factor_income
 DPST,Direxion Daily Regional Banks Bull 3X ETF,leveraged_inverse
+DQDE,FT Vest Nasdaq-100 Dual Directional Buffer ETF - December,broad
 DQJN,FT Vest Nasdaq-100 Dual Directional Buffer ETF - June,broad
 DQSE,FT Vest Nasdaq-100 Dual Directional Buffer ETF - September,broad
 DRAI,Draco Evolution AI ETF,theme
@@ -3266,7 +3266,7 @@ IDU,iShares U.S. Utilities ETF,broad
 IDUB,Aptus International Enhanced Yield ETF,global
 IDV,iShares International Select Dividend ETF,factor_income
 IDVO,Amplify CWP International Enhanced Dividend Income ETF,factor_income
-IDVZ,Polen International Dividend Income Fund,factor_income
+IDVZ,Pathfinder International Quality Dividend ETF,factor_income
 IDX,VanEck Indonesia Index ETF,broad
 IDYN,iShares International Equity Factor Rotation Active ETF,global
 IEFA,iShares Core MSCI EAFE ETF,broad
@@ -4823,6 +4823,7 @@ SEPC,Corgi U.S. Equities 10% Structured Buffer ETF - September Series,broad
 SEPI,Shelton Equity Premium Income ETF,factor_income
 SEPM,FT Vest U.S. Equity Max Buffer ETF - September,broad
 SEPP,PGIM S&P 500 Buffer 12 ETF - September,broad
+SEPQ,Shelton Tactical Growth & Income ETF,factor_income
 SEPT,AllianzIM U.S. Large Cap Buffer10 Sep ETF,broad
 SEPU,AllianzIM U.S. Equity Buffer15 Uncapped Sep ETF,broad
 SEPW,AllianzIM U.S. Large Cap Buffer20 Sep ETF,broad
